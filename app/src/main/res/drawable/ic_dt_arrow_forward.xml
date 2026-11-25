@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: arrow_forward: a pen-drawn ">", its strokes a touch uneven. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M11.5 6.4C14.6 9.5 17.7 12.7 20.8 16.1C17.8 19.3 14.7 22.5 11.2 25.6"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

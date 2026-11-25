@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: tap (interaction sounds), in the line style of the others. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M16 19C17.66 19 19 17.66 19 16C19 14.34 17.66 13 16 13C14.34 13 13 14.34 13 16C13 17.66 14.34 19 16 19Z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10.3 10.3C8.85 11.75 8 13.75 8 16C8 18.25 8.85 20.25 10.3 21.7M21.7 10.3C23.15 11.75 24 13.75 24 16C24 18.25 23.15 20.25 21.7 21.7M6 6C3.5 8.5 2 12 2 16C2 20 3.5 23.5 6 26M26 6C28.5 8.5 30 12 30 16C30 20 28.5 23.5 26 26"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

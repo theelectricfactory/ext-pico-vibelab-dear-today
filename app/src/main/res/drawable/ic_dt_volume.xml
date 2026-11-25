@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: volume, in the line style of the others. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M4 12.5V19.5H9.5L16 25V7L9.5 12.5H4Z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M20.5 12C21.8 13.1 22.5 14.5 22.5 16C22.5 17.5 21.8 18.9 20.5 20M24.5 8.5C26.8 10.4 28 13.1 28 16C28 18.9 26.8 21.6 24.5 23.5"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

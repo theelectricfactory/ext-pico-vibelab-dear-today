@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: globe, for the Settings page's Language, in the line style of the others. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- The globe, and the two meridians either side of the middle. -->
+    <path
+        android:pathData="M16 4A12 12 0 1 1 16 28A12 12 0 1 1 16 4ZM16 4C12.6 7.3 11 11.4 11 16C11 20.6 12.6 24.7 16 28M16 4C19.4 7.3 21 11.4 21 16C21 20.6 19.4 24.7 16 28"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- The equator, and a parallel either side of it. -->
+    <path
+        android:pathData="M4 16H28M6 10H26M6 22H26"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

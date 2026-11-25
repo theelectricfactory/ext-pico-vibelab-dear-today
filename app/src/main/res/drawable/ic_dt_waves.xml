@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: waves. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M3 13C5.5 10 8 10 10.5 13C13 16 15.5 16 18 13C20.5 10 23 10 25.5 13C26.8 14.5 28 15.2 29 15.2M3 21C5.5 18 8 18 10.5 21C13 24 15.5 24 18 21C20.5 18 23 18 25.5 21C26.8 22.5 28 23.2 29 23.2"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

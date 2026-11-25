@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: write. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M5.33331 26.6666L10.6666 25.3333L24.6666 11.3333C25.1971 10.8029 25.4951 10.0835 25.4951 9.33331C25.4951 8.58316 25.1971 7.86374 24.6666 7.33331C24.1362 6.80288 23.4168 6.50488 22.6666 6.50488C21.9165 6.50488 21.1971 6.80288 20.6666 7.33331L6.66665 21.3333L5.33331 26.6666Z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M18 8.66699L22 12.667"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

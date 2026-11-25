@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every word the app shows, in English — the fallback for any string values-zh lacks.
+    Chinese is in values-zh/strings.xml: keep the two in step, key for key.
+    The app looks these up through AppStrings (AppLanguage.kt), in the language picked on the
+    Settings page, not the device's — so never read them with stringResource() or context.getString().
+-->
+<resources>
+    <!-- The brand: the same in every language, as the 3D title is. -->
+    <string name="app_name" translatable="false">Dear Today</string>
+
+    <!-- The hint under the book -->
+    <string name="hint_choose_notebook">Choose your notebook.</string>
+    <string name="hint_tap_day">Tap a day to open its page.</string>
+    <string name="hint_write">Write, or add a sticker.</string>
+    <string name="hint_draw">Draw anywhere on the page.</string>
+    <string name="hint_stickers">Drag a sticker onto the page.</string>
+    <string name="hint_photos">Add a photo, then drag it into place.</string>
+
+    <!-- The tool dock and tool panel -->
+    <string name="tool_write">Write</string>
+    <string name="tool_draw">Draw</string>
+    <string name="tool_stickers">Stickers</string>
+    <string name="tool_photos">Photos</string>
+    <string name="undo">Undo</string>
+    <string name="tool_medium">Medium</string>
+    <string name="tool_nib">Nib</string>
+    <string name="tool_ink">Ink</string>
+    <string name="tool_eraser">Eraser</string>
+
+    <!-- The Photos panel, and a photo on the page -->
+    <string name="photo_frame">Frame</string>
+    <string name="photo_size">Size</string>
+    <string name="photo_frame_instant">Instant print</string>
+    <string name="photo_frame_taped">Taped</string>
+    <string name="photo_frame_corners">Photo corners</string>
+    <string name="photo_size_small">Small</string>
+    <string name="photo_size_medium">Medium</string>
+    <string name="photo_size_large">Large</string>
+    <string name="page_photo">Photo</string>
+
+    <!-- What the Draw panel draws with (read aloud, not shown) -->
+    <string name="medium_pen">Pen</string>
+    <string name="medium_pencil">Pencil</string>
+    <string name="medium_calligraphy">Calligraphy pen</string>
+    <string name="medium_watercolour">Watercolour</string>
+    <string name="medium_marker">Marker</string>
+
+    <!-- The inks of the Write and Draw panels (read aloud, not shown) -->
+    <string name="ink_sepia">Sepia</string>
+    <string name="ink_charcoal">Charcoal</string>
+    <string name="ink_olive">Olive</string>
+    <string name="ink_dusty_blue">Dusty blue</string>
+    <string name="ink_terracotta">Terracotta</string>
+    <string name="ink_navy">Navy</string>
+    <string name="ink_teal">Teal</string>
+    <string name="ink_moss">Moss</string>
+    <string name="ink_ochre">Ochre</string>
+    <string name="ink_old_rose">Old rose</string>
+    <string name="ink_plum">Plum</string>
+    <string name="ink_lavender">Lavender</string>
+    <string name="ink_sky">Sky</string>
+    <string name="ink_coral">Coral</string>
+    <string name="ink_wine">Wine</string>
+
+    <!-- The sticker sheets -->
+    <string name="stickers_celestial">Celestial</string>
+    <string name="stickers_botanical">Botanical</string>
+    <string name="stickers_wax_seals">Wax Seals</string>
+    <string name="stickers_ribbons">Ribbons</string>
+
+    <!-- The stickers (read aloud, not shown) -->
+    <string name="sticker_sun">Sun</string>
+    <string name="sticker_moon">Moon</string>
+    <string name="sticker_compass_star">Compass star</string>
+    <string name="sticker_shooting_star">Shooting star</string>
+    <string name="sticker_cloud">Cloud</string>
+    <string name="sticker_gold_star">Gold star</string>
+    <string name="sticker_sparkle">Sparkle</string>
+    <string name="sticker_planet">Planet</string>
+    <string name="sticker_constellation">Constellation</string>
+    <string name="sticker_sprig">Sprig</string>
+    <string name="sticker_flower">Flower</string>
+    <string name="sticker_butterfly">Butterfly</string>
+    <string name="sticker_ginkgo">Ginkgo</string>
+    <string name="sticker_lavender">Lavender</string>
+    <string name="sticker_tulip">Tulip</string>
+    <string name="sticker_clover">Clover</string>
+    <string name="sticker_maple_leaf">Maple leaf</string>
+    <string name="sticker_ladybug">Ladybug</string>
+    <string name="sticker_heart">Heart</string>
+    <string name="sticker_star">Star</string>
+    <string name="sticker_daisy">Daisy</string>
+    <string name="sticker_banner">Banner</string>
+    <string name="sticker_bow">Bow</string>
+    <string name="sticker_pennant">Pennant</string>
+    <string name="sticker_ornament">Ornament</string>
+    <string name="sticker_swag">Swag</string>
+    <string name="sticker_wing">Wing</string>
+    <string name="sticker_rosette">Rosette</string>
+    <string name="sticker_bookmark">Bookmark</string>
+    <string name="sticker_loop">Loop</string>
+
+    <!-- The prompt bar, and the prompts it cycles through -->
+    <string name="prompt_eyebrow">Today\'s prompt</string>
+    <string name="prompt_new">New prompt</string>
+    <string name="prompt_smile">What made you smile today?</string>
+    <string name="prompt_grateful">What are you grateful for right now?</string>
+    <string name="prompt_notice">What did you notice today that you usually miss?</string>
+    <string name="prompt_who">Who made your day a little better?</string>
+    <string name="prompt_remember">What would you like to remember about today?</string>
+    <string name="prompt_hard">What felt hard today, and how did you get through it?</string>
+
+    <!-- On the pages -->
+    <string name="page_write_here">Write here…</string>
+    <string name="page_move">Move</string>
+    <string name="page_rotate">Rotate</string>
+    <string name="page_previous">Previous</string>
+    <string name="page_next">Next</string>
+
+    <!--
+        Dates, as java.time patterns: letters are fields, anything else is written as it is.
+        The Today page's heading, a Week card, the Week page's title, the Month page's title, the PDF.
+    -->
+    <string name="date_heading_pattern">EEEE, d MMMM</string>
+    <string name="date_week_card_pattern">EEEE d</string>
+    <string name="date_day_month_pattern">d MMMM</string>
+    <!-- A week inside one month: "2 – 8 November" — the first day, then the last. -->
+    <string name="date_week_first_same_month_pattern">d</string>
+    <string name="date_week_last_same_month_pattern">d MMMM</string>
+    <string name="date_month_pattern">MMMM yyyy</string>
+    <string name="date_full_pattern">d MMM yyyy</string>
+    <string name="date_range">%1$s – %2$s</string>
+
+    <!-- The tour -->
+    <string name="tour_skip">Skip tour</string>
+    <string name="tour_welcome_title">Welcome to your diary</string>
+    <string name="tour_welcome_text">Let\'s take a quick look around.</string>
+    <string name="tour_welcome_button">Got it</string>
+    <string name="tour_write">Tap the page and write something.</string>
+    <string name="tour_style">Make it yours: hand, size, ink.</string>
+    <string name="tour_zoom">Pinch with both hands to make it bigger or smaller.</string>
+    <string name="tour_pick_pen">Pick the pen to draw.</string>
+    <string name="tour_draw">Now draw on the page.</string>
+    <string name="tour_open_stickers">Open the stickers.</string>
+    <string name="tour_stick">Drag one onto the page.</string>
+    <string name="tour_open_photos">Open your photos.</string>
+    <string name="tour_add_photo">Tap a photo to put it on the page.</string>
+    <string name="tour_month">Tap Month to see it all.</string>
+    <string name="tour_day">Tap any day to open it.</string>
+    <string name="tour_prompt">Need an idea? Try a new prompt.</string>
+    <string name="tour_settings">Your settings live on the last tab.</string>
+    <string name="tour_done_title">You\'re all set</string>
+    <string name="tour_done_text">Your pages are waiting.</string>
+    <string name="tour_done_button">Let\'s write!</string>
+
+    <!-- The Settings page, left -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_paper">Paper</string>
+    <string name="settings_ink">Ink</string>
+    <string name="settings_ribbon">Ribbon</string>
+    <string name="settings_cover">Diary cover</string>
+    <string name="settings_choose_another">Choose another</string>
+    <string name="settings_reset">Reset diary</string>
+    <string name="settings_erase_all">Erase all</string>
+    <string name="settings_export">Export</string>
+    <string name="settings_gaze">Gaze sensitivity</string>
+    <string name="settings_exit">Leave</string>
+    <string name="settings_exit_button">Close the app</string>
+    <string name="settings_gaze_slider">Gaze drawing sensitivity</string>
+
+    <!-- The paper, the book's ink and the ribbon (read aloud, not shown) -->
+    <string name="paper_cream">Cream</string>
+    <string name="paper_yellow">Yellow</string>
+    <string name="paper_rose">Rose</string>
+    <string name="paper_sage">Sage</string>
+    <string name="paper_blue">Blue</string>
+    <string name="book_ink_black">Black</string>
+    <string name="book_ink_navy">Navy</string>
+    <string name="book_ink_grey">Grey</string>
+    <string name="book_ink_forest">Forest</string>
+    <string name="book_ink_plum">Plum</string>
+    <string name="ribbon_burgundy">Burgundy</string>
+    <string name="ribbon_blue">Blue</string>
+    <string name="ribbon_sand">Sand</string>
+    <string name="ribbon_magenta">Magenta</string>
+    <string name="ribbon_green">Green</string>
+    <!-- A ribbon swatch, read aloud: "Burgundy ribbon". -->
+    <string name="ribbon_swatch">%1$s ribbon</string>
+
+    <!-- "Save as PDF", and how it went -->
+    <string name="export_ready">Save as PDF</string>
+    <string name="export_saving">Saving…</string>
+    <string name="export_saved">Saved to Downloads</string>
+    <string name="export_empty">Nothing to save yet</string>
+    <string name="export_failed">Could not save</string>
+
+    <!-- The Settings page, right -->
+    <string name="settings_sound">Sound</string>
+    <string name="settings_music">Music</string>
+    <string name="settings_track">Track</string>
+    <string name="settings_music_volume">Music volume</string>
+    <string name="settings_effects_theme">Effects theme</string>
+    <string name="settings_effects_volume">Effects volume</string>
+    <string name="settings_tour">Tour</string>
+    <string name="settings_replay">Replay</string>
+    <string name="settings_language">Language</string>
+
+    <!-- The music, and the families of sounds -->
+    <string name="music_pad">Warm pad</string>
+    <string name="music_box">Music box</string>
+    <string name="music_piano">Piano</string>
+    <string name="music_kalimba">Kalimba</string>
+    <string name="music_rhodes">Rhodes</string>
+    <string name="sfx_paper">Paper</string>
+    <string name="sfx_glass">Glass</string>
+    <string name="sfx_wood">Wood</string>
+    <string name="sfx_water">Water</string>
+    <string name="sfx_air">Air</string>
+
+    <!-- Erasing the diary -->
+    <string name="erase_title">Erase the diary?</string>
+    <string name="erase_text">This erases every page you have written — all your words, drawings and stickers, on every day — and puts your settings back as they first were. Once erased, nothing can be brought back.</string>
+    <string name="erase_no">No, keep it</string>
+    <string name="erase_yes">Yes, erase all</string>
+
+    <!-- Closing the app -->
+    <string name="exit_title">Close Dear Today?</string>
+    <string name="exit_text">Your pages are already saved. The diary will be here, just as you left it, the next time you open the app.</string>
+    <string name="exit_no">No, stay</string>
+    <string name="exit_yes">Yes, close</string>
+
+    <string name="photo_yours">Your photos</string>
+    <string name="photo_all">All</string>
+    <string name="photo_allow_text">To add your photos, allow Dear Today to see them.</string>
+    <string name="photo_allow">Allow access to photos</string>
+    <string name="photo_allow_settings">Allow in Settings</string>
+    <string name="photo_more">Choose more photos</string>
+    <string name="photo_none">No photos on this headset yet.</string>
+</resources>

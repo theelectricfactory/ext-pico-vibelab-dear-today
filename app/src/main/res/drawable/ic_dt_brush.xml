@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: brush: a watercolour brush, drawn upright and turned to lie as the write and draw
+     glyphs do, tip down to the left. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <group
+        android:pivotX="16"
+        android:pivotY="16"
+        android:rotation="45">
+        <path
+            android:pathData="M14.5 13V3.5A1.5 1.5 0 0 1 17.5 3.5V13"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M13 13H19V17.5H13Z"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M13 17.5C11.8 22.5 14 26.5 16 30C18 26.5 20.2 22.5 19 17.5"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

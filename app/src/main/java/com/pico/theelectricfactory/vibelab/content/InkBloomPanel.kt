@@ -1,0 +1,75 @@
+package com.pico.theelectricfactory.vibelab.content
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+
+/**
+ * The watercolour bloom the picked diary grows out of (one of its entrances, see DiaryEntrance.kt):
+ * a stain of the diary's colour spreading over the paper-plane under the book as [spread] runs
+ * 0 → 1, then lifting off as [dry] runs 0 → 1 — both read at draw time. Hung under the book on a
+ * see-through panel, it takes no input.
+ *
+ * Drawn from its [baked] maps ([BakedWatercolourBloom]) when the cover's are ready as it starts, and
+ * worked out whole ([WatercolourBloom]) when they are not — chosen as it starts, so one bloom never
+ * changes from one to the other halfway.
+ */
+@Composable
+internal fun InkBloomPanel(
+    spread: () -> Float,
+    dry: () -> Float,
+    cover: DiaryCover?,
+    baked: (seed: Float) -> BakedBloom?,
+) {
+    val live = remember { WatercolourBloom() }
+    val tint = remember(cover) { bloomTint(cover) }
+    val seed = remember(cover) { bloomSeed(cover) }
+    val maps = baked(seed)
+    val bakedBloom = remember(maps) { maps?.let { BakedWatercolourBloom(it) } }
+    val choice = remember { BloomChoice() }
+    Spacer(
+        modifier =
+            Modifier.fillMaxSize().drawBehind {
+                val at = spread()
+                if (at <= 0f) {
+                    choice.started = false
+                    return@drawBehind
+                }
+                if (!choice.started) {
+                    choice.started = true
+                    choice.baked = bakedBloom
+                }
+                val chosen = choice.baked
+                if (chosen != null) {
+                    chosen.update(size, density, at, dry(), tint)
+                    drawRect(chosen.brush)
+                } else {
+                    live.update(size, density, at, dry(), tint, seed)
+                    drawRect(live.brush)
+                }
+            }
+    )
+}
+
+/** How the bloom under way is drawn, settled as it starts: from [baked] maps, or worked out whole. */
+private class BloomChoice {
+    var started = false
+    var baked: BakedWatercolourBloom? = null
+}
+
+/** The seed the bloom under [cover] varies by — the same for its baked maps as for the live shader. */
+internal fun bloomSeed(cover: DiaryCover?): Float = (cover?.ordinal ?: 0) * 5.3f + 1.7f
+
+/** The bloom's colour: the diary's ribbon colour, muted towards sepia ink, as watercolour dries. */
+private fun bloomTint(cover: DiaryCover?): Color {
+    val ribbon = cover?.ribbon?.swatch ?: RibbonColour.Sand.swatch
+    return lerp(ribbon, BLOOM_MUTE, BLOOM_MUTE_AMOUNT)
+}
+
+private val BLOOM_MUTE = Color(0xFF8A6A4E)
+private const val BLOOM_MUTE_AMOUNT = 0.18f

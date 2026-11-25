@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: book_open. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M2.66666 5.33301H10.6667C12.0812 5.33301 13.4377 5.89491 14.4379 6.8951C15.4381 7.8953 16 9.25185 16 10.6663V27.9997C16 26.9388 15.5786 25.9214 14.8284 25.1712C14.0783 24.4211 13.0609 23.9997 12 23.9997H2.66666V5.33301Z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M29.3333 5.33301H21.3333C19.9188 5.33301 18.5623 5.89491 17.5621 6.8951C16.5619 7.8953 16 9.25185 16 10.6663V27.9997C16 26.9388 16.4214 25.9214 17.1716 25.1712C17.9217 24.4211 18.9391 23.9997 20 23.9997H29.3333V5.33301Z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

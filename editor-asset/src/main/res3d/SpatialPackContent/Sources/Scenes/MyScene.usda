@@ -1,0 +1,318 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "Copyright 2022 - 2024 PICO. All rights reserved."
+        string RuntimeVersion = "Runtime V6.1.0.0.rls.25"
+        string Version = "Spatial Editor V6.1.7"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root"
+{
+    reorder nameChildren = ["DirectionalLight", "diary", "TitleNode"]
+    def Xform "DirectionalLight"
+    {
+        token visibility = "inherited"
+        quatf xformOp:orient = (0.7629845, -0.52678245, 0.042922005, -0.37217277) (
+            customData = {
+                float3 euler = (-50.525257, 46.038185, -74.67933)
+            }
+        )
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+        def SpatialComponent "DirectionalLightComponent"
+        {
+            uniform token info:id = "DirectionalLightComponent"
+            uint64 info:typeId = 2727022354109603371
+        }
+    }
+
+    def "diary" (
+        prepend references = @../Models/diary_skel.usdc@
+    )
+    {
+        quatf xformOp:orient = (0.9914449, -0.130526, 0, 0) (
+            customData = {
+                float3 euler = (-15.000004, 0, 0)
+            }
+        )
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+        over "_materials"
+        {
+            over "JR_TabLeather"
+            {
+                over "Principled_BSDF"
+                {
+                    color3f inputs:diffuseColor = (0.9999972, 0.89627165, 0.7912957) (
+                        colorSpace = "lin_srgb"
+                    )
+                    color3f inputs:diffuseColor.connect = </Root/diary/_materials/JR_TabLeather/Image_Texture.outputs:rgb>
+                    float inputs:diffuseOpacity = 1
+                }
+
+                over "Image_Texture"
+                {
+                    float4 inputs:fallback = (0.5, 0.5, 0.5, 1)
+                    asset inputs:file = @../Models/textures/JR_TabLeatherTex.png@
+                    custom float spatial:AnisotropyLevel = 1
+                    custom int spatial:Col = 1
+                    custom float spatial:CompressionQuality = 0
+                    custom token spatial:CubeMapMode = "Auto"
+                    custom bool spatial:GenerateMipmap = 1
+                    custom token spatial:MaxSize = "MaxSize_512"
+                    custom token spatial:MipmapFilter = "Mitchell"
+                    custom token spatial:MipmapMode = "Default"
+                    custom token spatial:ResizeFilter = "Mitchell"
+                    custom int spatial:Row = 1
+                    custom token spatial:SourceColorSpace = "srgb_texture"
+                    custom token spatial:TargetColorSpace = "srgb_displayp3"
+                    custom token spatial:TextureFilterMode = "LINEAR_MIPMAP_NEAREST"
+                    custom token spatial:TextureFormat = "RGBA8"
+                    custom token spatial:TextureShape = "Texture2D"
+                    custom token spatial:TextureType = "Default"
+                    custom bool spatial:YFlip = 0
+                }
+            }
+
+            over "JR_Ink"
+            {
+                over "Principled_BSDF"
+                {
+                    color3f inputs:diffuseColor = (0.07227113, 0.03954644, 0.019382313) (
+                        colorSpace = "lin_srgb"
+                    )
+                    color3f inputs:diffuseColor.connect = None
+                    float inputs:diffuseOpacity = 1
+                }
+            }
+
+            over "JR_CoverDesign"
+            {
+                over "Image_Texture_003"
+                {
+                    float4 inputs:fallback = (0.5, 0.5, 0.5, 1)
+                    asset inputs:file = @../Models/textures/JR_Cover_Normal.png@
+                    custom float spatial:AnisotropyLevel = 1
+                    custom int spatial:Col = 1
+                    custom float spatial:CompressionQuality = 0
+                    custom token spatial:CubeMapMode = "Auto"
+                    custom bool spatial:GenerateMipmap = 1
+                    custom token spatial:MaxSize = "MaxSize_1024"
+                    custom token spatial:MipmapFilter = "Mitchell"
+                    custom token spatial:MipmapMode = "Default"
+                    custom token spatial:ResizeFilter = "Mitchell"
+                    custom int spatial:Row = 1
+                    custom token spatial:SourceColorSpace = "raw"
+                    custom token spatial:TargetColorSpace = "raw"
+                    custom token spatial:TextureFilterMode = "LINEAR_MIPMAP_NEAREST"
+                    custom token spatial:TextureFormat = "RGBA8"
+                    custom token spatial:TextureShape = "Texture2D"
+                    custom token spatial:TextureType = "Normal"
+                    custom bool spatial:YFlip = 0
+                }
+
+                over "Principled_BSDF"
+                {
+                    normal3f inputs:normal.connect = </Root/diary/_materials/JR_CoverDesign/Image_Texture_003.outputs:rgb>
+                }
+            }
+        }
+
+        over "Journal_C"
+        {
+            over "JR_Book_C"
+            {
+                over "JR_Tab_2_C"
+                {
+                    over "JR_Tab_2_001" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Root/diary/_materials/JR_TabLeather> (
+                            bindMaterialAs = "weakerThanDescendants"
+                        )
+                    }
+                }
+
+                over "JR_Tab_3_C"
+                {
+                    over "JR_Tab_3_001" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Root/diary/_materials/JR_TabLeather> (
+                            bindMaterialAs = "weakerThanDescendants"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    def Xform "TitleNode"
+    {
+        reorder nameChildren = ["Grullas", "titulo_dear_today"]
+        quatf xformOp:orient = (1, 0, 0, 0) (
+            customData = {
+                float3 euler = (0, 0, 0)
+            }
+        )
+        float3 xformOp:scale = (0.7, 0.7, 0.7)
+        float3 xformOp:translate = (0, 0.5528297, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+        def Xform "Grullas"
+        {
+            reorder nameChildren = ["grulla_origami_5", "grulla_origami_6", "grulla_origami_7", "grulla_origami_8", "grulla_origami", "grulla_origami_1", "grulla_origami_2", "grulla_origami_3", "grulla_origami_4"]
+            def "grulla_origami_5" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.08740538, 0.21207945, 0.9733085, 0.0072884136) (
+                    customData = {
+                        float3 euler = (1.311387, 170.02133, 24.47021)
+                    }
+                )
+                float3 xformOp:scale = (0.1800002, 0.18000008, 0.18000007)
+                float3 xformOp:translate = (-0.0049903393, -0.14011514, -0.05162941)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_6" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.9864113, 0.10402945, -0.055436604, -0.11444412) (
+                    customData = {
+                        float3 euler = (11.101188, -7.800064, -13.994949)
+                    }
+                )
+                float3 xformOp:scale = (0.225, 0.225, 0.2250001)
+                float3 xformOp:translate = (0.29800057, 0.17453109, 0.05497032)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_7" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.2815312, 0.20548882, 0.93250656, -0.09458348) (
+                    customData = {
+                        float3 euler = (16.983871, 149.44543, 20.183672)
+                    }
+                )
+                float3 xformOp:scale = (0.19800001, 0.198, 0.1979999)
+                float3 xformOp:translate = (0.4340006, 0.08710455, -0.03061892)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_8" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.97180337, 0.009334196, -0.20461562, -0.1168055) (
+                    customData = {
+                        float3 euler = (-1.6995534, -23.581234, -13.352737)
+                    }
+                )
+                float3 xformOp:scale = (0.156, 0.15599997, 0.15600002)
+                float3 xformOp:translate = (0.37487125, -0.10919612, 0.17895448)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.98641133, 0.10402921, -0.05543648, -0.11444386) (
+                    customData = {
+                        float3 euler = (11.101189, -7.800064, -13.994948)
+                    }
+                )
+                float3 xformOp:scale = (0.22500005, 0.22499998, 0.22499998)
+                float3 xformOp:translate = (-0.19067538, 0.088694446, 0.054970253)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_1" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.9843308, -0.14608173, 0.051312484, 0.084380575) (
+                    customData = {
+                        float3 euler = (-17.232199, 4.5858574, 9.104033)
+                    }
+                )
+                float3 xformOp:scale = (0.225, 0.22499989, 0.2249999)
+                float3 xformOp:translate = (-0.102975965, 0.1253233, 0.011448957)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_2" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (-0.118242055, 0.10073939, 0.98115987, 0.11487268) (
+                    customData = {
+                        float3 euler = (-14.432553, -167.54393, 10.141161)
+                    }
+                )
+                float3 xformOp:scale = (0.14900027, 0.14900014, 0.1490001)
+                float3 xformOp:translate = (0.08103764, 0.13704658, 0.08856586)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_3" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.99382013, -0.01650024, 0.06469789, -0.08867624) (
+                    customData = {
+                        float3 euler = (-1.2217649, 7.559304, -10.278441)
+                    }
+                )
+                float3 xformOp:scale = (0.18, 0.17999987, 0.17999987)
+                float3 xformOp:translate = (-0.28639853, -0.13774729, 0.027255073)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "grulla_origami_4" (
+                prepend references = @../Models/grulla_origami.usdz@
+            )
+            {
+                quatf xformOp:orient = (0.9963911, 0.03949462, 0.07509029, -0.0025229373) (
+                    customData = {
+                        float3 euler = (4.535832, 8.621582, 0.051935848)
+                    }
+                )
+                float3 xformOp:scale = (0.1800001, 0.17999998, 0.17999993)
+                float3 xformOp:translate = (-0.08066118, -0.15313292, 0.12490517)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+        }
+
+        def "titulo_dear_today" (
+            prepend references = @../Models/titulo_dear_today.usdz@
+        )
+        {
+            reorder nameChildren = ["titulo_dear_today", "_materials"]
+            quatf xformOp:orient = (1, 0, 0, 0) (
+                customData = {
+                    float3 euler = (0, 0, 0)
+                }
+            )
+            float3 xformOp:scale = (0.303, 0.30299982, 0.30299982)
+            float3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        }
+    }
+}
+

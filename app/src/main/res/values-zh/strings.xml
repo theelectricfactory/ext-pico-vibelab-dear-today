@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every word the app shows, in Simplified Chinese — for any Chinese the device is set to, or when
+    中文 is picked on the Settings page. Keep it in step with values/strings.xml, key for key; a key
+    missing here shows in English.
+    The 3D tabs are labelled in English in the model (Today, Week, Month, and a gear for Settings),
+    so the tour names them as they are printed.
+-->
+<resources>
+    <!-- The hint under the book -->
+    <string name="hint_choose_notebook">选一本你的日记。</string>
+    <string name="hint_tap_day">点按某一天，打开那一页。</string>
+    <string name="hint_write">写点什么，或贴一张贴纸。</string>
+    <string name="hint_draw">在页面上随意画画。</string>
+    <string name="hint_stickers">把贴纸拖到页面上。</string>
+    <string name="hint_photos">添加一张照片，再把它拖到合适的位置。</string>
+
+    <!-- The tool dock and tool panel -->
+    <string name="tool_write">书写</string>
+    <string name="tool_draw">绘画</string>
+    <string name="tool_stickers">贴纸</string>
+    <string name="tool_photos">照片</string>
+    <string name="undo">撤销</string>
+    <string name="tool_medium">画笔</string>
+    <string name="tool_nib">粗细</string>
+    <string name="tool_ink">墨水</string>
+    <string name="tool_eraser">橡皮</string>
+
+    <!-- The Photos panel, and a photo on the page -->
+    <string name="photo_frame">相框</string>
+    <string name="photo_size">大小</string>
+    <string name="photo_frame_instant">拍立得</string>
+    <string name="photo_frame_taped">胶带</string>
+    <string name="photo_frame_corners">相角</string>
+    <string name="photo_size_small">小</string>
+    <string name="photo_size_medium">中</string>
+    <string name="photo_size_large">大</string>
+    <string name="page_photo">照片</string>
+
+    <!-- What the Draw panel draws with (read aloud, not shown) -->
+    <string name="medium_pen">签字笔</string>
+    <string name="medium_pencil">铅笔</string>
+    <string name="medium_calligraphy">书法笔</string>
+    <string name="medium_watercolour">水彩</string>
+    <string name="medium_marker">马克笔</string>
+
+    <!-- The inks of the Write and Draw panels (read aloud, not shown) -->
+    <string name="ink_sepia">深褐</string>
+    <string name="ink_charcoal">炭黑</string>
+    <string name="ink_olive">橄榄灰</string>
+    <string name="ink_dusty_blue">灰蓝</string>
+    <string name="ink_terracotta">赤陶</string>
+    <string name="ink_navy">藏青</string>
+    <string name="ink_teal">青绿</string>
+    <string name="ink_moss">苔绿</string>
+    <string name="ink_ochre">赭黄</string>
+    <string name="ink_old_rose">旧玫瑰</string>
+    <string name="ink_plum">梅紫</string>
+    <string name="ink_lavender">薰衣草紫</string>
+    <string name="ink_sky">天蓝</string>
+    <string name="ink_coral">珊瑚</string>
+    <string name="ink_wine">酒红</string>
+
+    <!-- The sticker sheets -->
+    <string name="stickers_celestial">星空</string>
+    <string name="stickers_botanical">花草</string>
+    <string name="stickers_wax_seals">火漆印</string>
+    <string name="stickers_ribbons">丝带</string>
+
+    <!-- The stickers (read aloud, not shown) -->
+    <string name="sticker_sun">太阳</string>
+    <string name="sticker_moon">月亮</string>
+    <string name="sticker_compass_star">罗盘星</string>
+    <string name="sticker_shooting_star">流星</string>
+    <string name="sticker_cloud">云朵</string>
+    <string name="sticker_gold_star">金色星星</string>
+    <string name="sticker_sparkle">闪光</string>
+    <string name="sticker_planet">行星</string>
+    <string name="sticker_constellation">星座</string>
+    <string name="sticker_sprig">小枝</string>
+    <string name="sticker_flower">花朵</string>
+    <string name="sticker_butterfly">蝴蝶</string>
+    <string name="sticker_ginkgo">银杏叶</string>
+    <string name="sticker_lavender">薰衣草</string>
+    <string name="sticker_tulip">郁金香</string>
+    <string name="sticker_clover">幸运草</string>
+    <string name="sticker_maple_leaf">枫叶</string>
+    <string name="sticker_ladybug">瓢虫</string>
+    <string name="sticker_heart">爱心</string>
+    <string name="sticker_star">星星</string>
+    <string name="sticker_daisy">雏菊</string>
+    <string name="sticker_banner">横幅</string>
+    <string name="sticker_bow">蝴蝶结</string>
+    <string name="sticker_pennant">三角旗</string>
+    <string name="sticker_ornament">花饰</string>
+    <string name="sticker_swag">垂花饰</string>
+    <string name="sticker_wing">翅膀</string>
+    <string name="sticker_rosette">玫瑰结</string>
+    <string name="sticker_bookmark">书签</string>
+    <string name="sticker_loop">环结</string>
+
+    <!-- The prompt bar, and the prompts it cycles through -->
+    <string name="prompt_eyebrow">今日提示</string>
+    <string name="prompt_new">换一个</string>
+    <string name="prompt_smile">今天，什么让你微笑了？</string>
+    <string name="prompt_grateful">此刻，你最感激的是什么？</string>
+    <string name="prompt_notice">今天你留意到了哪些平时会错过的事？</string>
+    <string name="prompt_who">今天，是谁让你的一天变得更好了一点？</string>
+    <string name="prompt_remember">关于今天，你想记住些什么？</string>
+    <string name="prompt_hard">今天有什么让你觉得难？你是怎么度过的？</string>
+
+    <!-- On the pages -->
+    <string name="page_write_here">在这里写…</string>
+    <string name="page_move">移动</string>
+    <string name="page_rotate">旋转</string>
+    <string name="page_previous">上一个</string>
+    <string name="page_next">下一个</string>
+
+    <!-- Dates, as java.time patterns: letters are fields; the Chinese characters are written as they are. -->
+    <string name="date_heading_pattern">M月d日 EEEE</string>
+    <string name="date_week_card_pattern">d日 EEEE</string>
+    <string name="date_day_month_pattern">M月d日</string>
+    <!-- A week inside one month: "11月2日 – 8日". -->
+    <string name="date_week_first_same_month_pattern">M月d日</string>
+    <string name="date_week_last_same_month_pattern">d日</string>
+    <string name="date_month_pattern">yyyy年M月</string>
+    <string name="date_full_pattern">yyyy年M月d日</string>
+    <string name="date_range">%1$s – %2$s</string>
+
+    <!-- The tour -->
+    <string name="tour_skip">跳过导览</string>
+    <string name="tour_welcome_title">欢迎来到你的日记</string>
+    <string name="tour_welcome_text">我们先四处看看吧。</string>
+    <string name="tour_welcome_button">好的</string>
+    <string name="tour_write">点按页面，写点什么。</string>
+    <string name="tour_style">挑选你喜欢的字体、大小和墨水。</string>
+    <string name="tour_zoom">双手捏合，把日记放大或缩小。</string>
+    <string name="tour_pick_pen">选择画笔来画画。</string>
+    <string name="tour_draw">现在，在页面上画画吧。</string>
+    <string name="tour_open_stickers">打开贴纸。</string>
+    <string name="tour_stick">拖一张到页面上。</string>
+    <string name="tour_open_photos">打开你的照片。</string>
+    <string name="tour_add_photo">点按一张照片，把它放到页面上。</string>
+    <string name="tour_month">点按 Month 标签，看看整个月。</string>
+    <string name="tour_day">点按任意一天，打开那一页。</string>
+    <string name="tour_prompt">没有灵感？换个提示试试。</string>
+    <string name="tour_settings">设置在最后一个标签（齿轮）里。</string>
+    <string name="tour_done_title">一切就绪</string>
+    <string name="tour_done_text">你的日记页正等着你。</string>
+    <string name="tour_done_button">开始写吧！</string>
+
+    <!-- The Settings page, left -->
+    <string name="settings_title">设置</string>
+    <string name="settings_paper">纸张</string>
+    <string name="settings_ink">墨水</string>
+    <string name="settings_ribbon">书签带</string>
+    <string name="settings_cover">日记封面</string>
+    <string name="settings_choose_another">换一本</string>
+    <string name="settings_reset">重置日记</string>
+    <string name="settings_erase_all">全部清除</string>
+    <string name="settings_export">导出</string>
+    <string name="settings_gaze">注视灵敏度</string>
+    <string name="settings_exit">退出</string>
+    <string name="settings_exit_button">关闭应用</string>
+    <string name="settings_gaze_slider">注视绘画灵敏度</string>
+
+    <!-- The paper, the book's ink and the ribbon (read aloud, not shown) -->
+    <string name="paper_cream">米白</string>
+    <string name="paper_yellow">浅黄</string>
+    <string name="paper_rose">浅玫瑰</string>
+    <string name="paper_sage">鼠尾草绿</string>
+    <string name="paper_blue">浅蓝</string>
+    <string name="book_ink_black">黑色</string>
+    <string name="book_ink_navy">藏青</string>
+    <string name="book_ink_grey">灰色</string>
+    <string name="book_ink_forest">森林绿</string>
+    <string name="book_ink_plum">梅紫</string>
+    <string name="ribbon_burgundy">酒红</string>
+    <string name="ribbon_blue">蓝色</string>
+    <string name="ribbon_sand">沙色</string>
+    <string name="ribbon_magenta">品红</string>
+    <string name="ribbon_green">绿色</string>
+    <string name="ribbon_swatch">%1$s书签带</string>
+
+    <!-- "Save as PDF", and how it went -->
+    <string name="export_ready">存为 PDF</string>
+    <string name="export_saving">正在保存…</string>
+    <string name="export_saved">已存到“下载”</string>
+    <string name="export_empty">还没有可保存的内容</string>
+    <string name="export_failed">无法保存</string>
+
+    <!-- The Settings page, right -->
+    <string name="settings_sound">声音</string>
+    <string name="settings_music">音乐</string>
+    <string name="settings_track">曲目</string>
+    <string name="settings_music_volume">音乐音量</string>
+    <string name="settings_effects_theme">音效主题</string>
+    <string name="settings_effects_volume">音效音量</string>
+    <string name="settings_tour">导览</string>
+    <string name="settings_replay">再看一遍</string>
+    <string name="settings_language">语言</string>
+
+    <!-- The music, and the families of sounds -->
+    <string name="music_pad">温暖氛围</string>
+    <string name="music_box">八音盒</string>
+    <string name="music_piano">钢琴</string>
+    <string name="music_kalimba">卡林巴琴</string>
+    <string name="music_rhodes">电钢琴</string>
+    <string name="sfx_paper">纸张</string>
+    <string name="sfx_glass">玻璃</string>
+    <string name="sfx_wood">木头</string>
+    <string name="sfx_water">流水</string>
+    <string name="sfx_air">清风</string>
+
+    <!-- Erasing the diary -->
+    <string name="erase_title">清除这本日记？</string>
+    <string name="erase_text">这会清除你写下的每一页，包括每一天的文字、绘画和贴纸，并把设置恢复到最初的样子。清除后将无法找回。</string>
+    <string name="erase_no">不，保留</string>
+    <string name="erase_yes">是，全部清除</string>
+
+    <!-- Closing the app -->
+    <string name="exit_title">关闭 Dear Today？</string>
+    <string name="exit_text">你写下的每一页都已保存。下次打开应用时，日记会和你离开时一样。</string>
+    <string name="exit_no">不，留下</string>
+    <string name="exit_yes">是，关闭</string>
+
+    <string name="photo_yours">你的照片</string>
+    <string name="photo_all">全部</string>
+    <string name="photo_allow_text">要添加照片，请允许 Dear Today 查看你的照片。</string>
+    <string name="photo_allow">允许访问照片</string>
+    <string name="photo_allow_settings">在设置中允许</string>
+    <string name="photo_more">选择更多照片</string>
+    <string name="photo_none">这台设备上还没有照片。</string>
+</resources>

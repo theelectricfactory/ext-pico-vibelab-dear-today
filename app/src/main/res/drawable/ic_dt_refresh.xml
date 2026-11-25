@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: refresh. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M26.6666 14.667C26.6401 12.2009 25.7597 9.82009 24.1754 7.92992C22.5911 6.03975 20.4008 4.757 17.9771 4.29998C15.5535 3.84297 13.0464 4.23993 10.8826 5.42331C8.71868 6.6067 7.03174 8.50337 6.10885 10.7905C5.18597 13.0777 5.08417 15.614 5.82078 17.9677C6.5574 20.3215 8.0869 22.3472 10.149 23.7002C12.2111 25.0532 14.6783 25.6499 17.1307 25.3885C19.5832 25.1272 21.8693 24.0242 23.6 22.2671"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M26.6666 5.33301V14.6663H17.3333"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.66667"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

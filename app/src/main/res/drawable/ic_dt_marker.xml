@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: marker: a highlighter marker, drawn upright and turned to lie as the write and draw
+     glyphs do, tip down to the left. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <group
+        android:pivotX="16"
+        android:pivotY="16"
+        android:rotation="45">
+        <path
+            android:pathData="M11 17V4A2 2 0 0 1 13 2H19A2 2 0 0 1 21 4V17Z"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M12.5 17V20.5H19.5V17"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M13.5 20.5V26L18.5 23.5V20.5"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
