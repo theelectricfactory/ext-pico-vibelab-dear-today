@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.ceil
@@ -89,20 +90,24 @@ private const val INK_ON_PAPER =
     uniform float grain;
     uniform float wet;
     uniform float level;
+    uniform float2 origin;
 
     half4 main(float2 p) {
         half4 c = content.eval(p);
-        float2 q = p / unit;
+        // Where this pixel is on the page — the layer may be only a piece of it — so the fibre
+        // under the ink is the page's, wherever the layer sits.
+        float2 g = p + origin;
+        float2 q = g / unit;
         float n = fibre(q);
         float r = spread * (1.0 - 0.45 * wet) * unit;
         half4 acc = c * 2.0;
         for (int i = 0; i < 8; i++) {
             float a = float(i) * 0.7854 + n * 2.0;
-            float d = r * (0.45 + 0.9 * hash12(p + float(i) * 13.1));
+            float d = r * (0.45 + 0.9 * hash12(g + float(i) * 13.1));
             acc += content.eval(p + float2(cos(a), sin(a)) * d);
         }
         half4 soft = acc / 10.0;
-        if (soft.a < 0.004) {
+        if (soft.a < 0.004 * level) {
             return half4(0.0);
         }
         float body = float(c.a);
@@ -114,8 +119,9 @@ private const val INK_ON_PAPER =
         float reach = smoothstep(t - 0.12, t + 0.12, full);
         float a = max(body, reach * level);
         half3 ink = body > 0.02 ? c.rgb / c.a : soft.rgb / soft.a;
-        // Pooled darker along the edge: just inside the line, and in what feathered out.
-        float edge = clamp((body - float(soft.a)) * 2.2, 0.0, 1.0) + clamp(a - body, 0.0, 1.0) * 0.6;
+        // Pooled darker along the edge: just inside the line, and in what feathered out — measured
+        // against a full line, so a clear line pools as a solid one would.
+        float edge = clamp((body - float(soft.a)) / level * 2.2, 0.0, 1.0) + clamp((a - body) / level, 0.0, 1.0) * 0.6;
         float dark = pool * clamp(edge, 0.0, 1.0) * (1.0 - 0.7 * wet);
         // A little uneven towards the edge, as ink never lies quite flat — but not in a solid fill.
         float solid = smoothstep(0.85, 1.0, full);
@@ -132,10 +138,14 @@ private const val INK_ON_PAPER =
     """
 
 /**
- * What the layer drew, coming or going. Coming ([soak] 0), it is written in: shown behind a front
- * that sweeps along [dir] as [progress] runs 0 → 1, ragged in blotches and fibre, the ink just
- * behind the front still wet and darker. Going ([soak] 1), it soaks into the paper: gone in
- * blotches following the fibre as [progress] runs 0 → 1, softening and paling as it goes.
+ * What the layer drew, coming or going. Going ([soak] 1), it soaks into the paper: gone in
+ * blotches following the fibre as [progress] runs 0 → 1, at an even pace from the first frame,
+ * softening and paling as it goes. Coming
+ * ([soak] 0) with [blotch] 1, it is written in through the very same blotches, in the same order —
+ * with the same [seed], the ink comes back where the soak took it first — each still wet and
+ * darker as it comes in, and only one read of the layer a pixel. Coming with [blotch] 0, it is
+ * written in behind a front that sweeps along [dir], ragged in blotches and fibre, the ink just
+ * behind the front still wet and darker.
  */
 private const val INK_REVEAL =
     FIBRE +
@@ -146,16 +156,40 @@ private const val INK_REVEAL =
     uniform float progress;
     uniform float2 dir;
     uniform float soak;
+    uniform float blotch;
     uniform float seed;
+    uniform float2 origin;
 
     half4 main(float2 p) {
-        float2 q = p / unit;
+        // Where this pixel is on the page — the layer may be only a stretch of it — so the
+        // blotches and the sweep are the page's, wherever the layer sits.
+        float2 g = p + origin;
+        float2 q = g / unit;
         float big = fbm(q * 0.045 + seed);
         float fine = fibre(q);
+        // When this pixel's blotch goes (soaking) or comes (written in blotches): 0 first, 1 last.
+        float k = clamp((0.75 * big + 0.25 * fine - 0.25) / 0.5, 0.0, 1.0);
+        float at = progress * 1.3 - 0.15;
+        if (blotch > 0.5 && soak < 0.5) {
+            float shown = 1.0 - smoothstep(at - 0.15, at + 0.15, k);
+            if (shown <= 0.0) {
+                return half4(0.0);
+            }
+            half4 c = content.eval(p);
+            // Wet while it comes in, dry once it is in — and dry everywhere by the end
+            // (at 1, at - k is never below 0.15), so the effect lets go without a jump.
+            float behind = at - k;
+            float fresh = smoothstep(-0.15, -0.05, behind) * (1.0 - smoothstep(0.0, 0.15, behind));
+            c.rgb *= half(1.0 - 0.35 * fresh);
+            return c * half(shown);
+        }
         if (soak > 0.5) {
-            float k = clamp((0.75 * big + 0.25 * fine - 0.25) / 0.5, 0.0, 1.0);
-            float at = progress * 1.3 - 0.15;
-            float left = smoothstep(at - 0.15, at + 0.15, k);
+            // The same order, evened out in time: the noise bunches it in the middle, so as much
+            // as a third of the way through hardly any ink has gone. Spread out and started at
+            // once, about as much goes in each moment as in any other, from the very first frame.
+            float even = smoothstep(0.1, 0.9, k);
+            float gone = progress * 1.2 - 0.05;
+            float left = smoothstep(gone - 0.1, gone + 0.1, even);
             if (left <= 0.0) {
                 return half4(0.0);
             }
@@ -167,7 +201,7 @@ private const val INK_REVEAL =
             c += content.eval(p - float2(0.0, r)) * 0.15;
             return c * half(left * (1.0 - 0.35 * progress));
         }
-        float s = dot(p / size - 0.5, dir) + 0.5;
+        float s = dot(g / size - 0.5, dir) + 0.5;
         float m = s + (big - 0.5) * 0.35 + (fine - 0.5) * 0.08;
         float front = progress * 1.5 - 0.25;
         float shown = smoothstep(front + 0.03, front - 0.03, m);
@@ -211,13 +245,19 @@ private const val WATERCOLOUR_BLOOM =
         if (inside <= 0.0) {
             return half4(0.0);
         }
+        // Lifted off already, as it dries: nothing left to work out.
+        float fib = fibre(q);
+        float order = 0.7 * fbm(q * 0.012 + seed * 5.0) + 0.3 * fib;
+        float left = 1.0 - smoothstep(order - 0.12, order + 0.12, dry * 1.3 - 0.1);
+        if (left <= 0.0) {
+            return half4(0.0);
+        }
         float rim = 1.0 - clamp((front - rr) / 0.14, 0.0, 1.0);
         float backrun = smoothstep(0.55, 0.78, fbm(q * 0.02 + seed * 3.0)) * 0.3 * (1.0 - rim);
         float granules = vnoise(q * 0.8) * 0.5 + vnoise(q * 2.1 + 9.0) * 0.5;
-        float pigment = 0.32 + 0.48 * rim * rim - backrun + (granules - 0.5) * 0.14 + (fibre(q) - 0.5) * 0.08;
+        float pigment = 0.32 + 0.48 * rim * rim - backrun + (granules - 0.5) * 0.14 + (fib - 0.5) * 0.08;
         pigment *= inside * (0.7 + 0.3 * smoothstep(0.0, 0.7, r));
-        float order = 0.7 * fbm(q * 0.012 + seed * 5.0) + 0.3 * fibre(q);
-        pigment *= 1.0 - smoothstep(order - 0.12, order + 0.12, dry * 1.3 - 0.1);
+        pigment *= left;
         pigment = clamp(pigment, 0.0, 1.0);
         half3 colour = tint * half(1.0 - 0.3 * rim * rim);
         return half4(colour * half(pigment), half(pigment));
@@ -241,7 +281,7 @@ internal class WatercolourBloom {
         dry: Float,
         tint: androidx.compose.ui.graphics.Color,
         seed: Float,
-        squash: Float = size.height / size.width * 1.25f,
+        squash: Float = bloomSquash(size),
     ) {
         shader.setFloatUniform("size", size.width, size.height)
         shader.setFloatUniform("unit", density)
@@ -253,31 +293,75 @@ internal class WatercolourBloom {
     }
 }
 
+/** How much narrower across than tall the bloom is over an area of [size]: a little wide of it. */
+private fun bloomSquash(size: androidx.compose.ui.geometry.Size): Float = size.height / size.width * 1.25f
+
+/**
+ * The part of an area of [size] the bloom can reach by [spread] — its front, pushed out by the
+ * furthest its lobes go — as either bloom draws it with its default squash. Past it, both draw
+ * nothing, so drawing only this much draws the same bloom; empty while it has not started.
+ */
+internal fun bloomReach(
+    size: androidx.compose.ui.geometry.Size,
+    spread: Float,
+): androidx.compose.ui.geometry.Rect {
+    // As the shaders: drawn where `r + lobes < front + 0.01`, the lobes never below
+    // -BLOOM_LOBES_RANGE / 2 (baked; the live ones stay within ±0.38). A pixel spare for the edge.
+    val reach = spread.coerceIn(0f, 1f) * 0.95f + 0.01f + BLOOM_LOBES_RANGE / 2f
+    val unit = minOf(size.width, size.height) / 2f
+    val halfHeight = reach * unit + 1f
+    val halfWidth = reach * unit / bloomSquash(size) + 1f
+    val centreX = size.width / 2f
+    val centreY = size.height / 2f
+    return androidx.compose.ui.geometry.Rect(
+        left = (centreX - halfWidth).coerceAtLeast(0f),
+        top = (centreY - halfHeight).coerceAtLeast(0f),
+        right = (centreX + halfWidth).coerceAtMost(size.width),
+        bottom = (centreY + halfHeight).coerceAtMost(size.height),
+    )
+}
+
 /*
  * The bloom under the book, baked. [WATERCOLOUR_BLOOM] works out some thirty noises a pixel, over a
  * panel a metre and a half wide, every frame of its three and a half seconds — the most the opening
- * costs. Most of that never changes while it plays: the lobes of its edge, its backruns and the
- * order it dries in are slow noise, the same for a cover every time; the paper's fibre is the same
- * for every cover. So they are drawn once, by the same shader code on the GPU, into two small maps
- * — the slow noise per cover every [BLOOM_FIELD_STEP_DP], the fibre every [BLOOM_FIBRE_STEP_DP] —
- * and [BAKED_WATERCOLOUR_BLOOM] reads them, working out only the fine granules itself.
+ * costs. None of that changes while it plays: the lobes of its edge, its backruns and the order it
+ * dries in are slow noise, the same for a cover every time; the paper's fibre and its granules are
+ * the same for every cover. So they are drawn once, by the same shader code on the GPU, into small
+ * maps — the slow noise per cover every [BLOOM_FIELD_STEP_DP], the fibre every
+ * [BLOOM_FIBRE_STEP_DP], the granules into a tile [BLOOM_GRAIN_TILE_DP] across that repeats — and
+ * [BAKED_WATERCOLOUR_BLOOM] reads them, working out no noise at all.
  */
 
 /** How far apart the bloom's maps are sampled, in dp: the slow noise, and the paper's fibre. */
 private const val BLOOM_FIELD_STEP_DP = 4f
 private const val BLOOM_FIBRE_STEP_DP = 2f
 
+/**
+ * The granules' tile, in dp: their two noises, 0.8 and 2.1 lattice cells a dp, repeat across it —
+ * so it must hold a whole number of each (a multiple of 10 dp). Tiled under fibre and lobes that do
+ * not repeat, the repeat does not show.
+ */
+private const val BLOOM_GRAIN_TILE_DP = 160f
+
+/**
+ * How far apart the granules are sampled, in dp: about a panel's pixel or finer, so each pixel reads
+ * one texel as it read one point of the noise. Read nearest: the finer noise is about a pixel
+ * across, and smoothing between texels would pale it.
+ */
+private const val BLOOM_GRAIN_STEP_DP = BLOOM_GRAIN_TILE_DP / 512f
+
 /** The lobes are stored as `lobes / BLOOM_LOBES_RANGE + 0.5`: they run within ±0.38. */
 private const val BLOOM_LOBES_RANGE = 0.8f
 
-/** [WATERCOLOUR_BLOOM], reading its slow noise and its fibre from the baked maps ([BakedBloom]). */
+/** [WATERCOLOUR_BLOOM], reading its slow noise, its fibre and its granules from the baked maps ([BakedBloom]). */
 private const val BAKED_WATERCOLOUR_BLOOM =
-    FIBRE +
-        """
+    """
     uniform shader field;
     uniform shader paper;
+    uniform shader grain;
     uniform float fieldStep;
     uniform float paperStep;
+    uniform float grainStep;
     uniform float lobesRange;
     uniform float2 size;
     uniform float unit;
@@ -298,14 +382,19 @@ private const val BAKED_WATERCOLOUR_BLOOM =
         if (inside <= 0.0) {
             return half4(0.0);
         }
+        // Lifted off already, as it dries: nothing left to read.
         float fib = float(paper.eval(q / paperStep).r);
+        float order = 0.7 * float(slow.b) + 0.3 * fib;
+        float left = 1.0 - smoothstep(order - 0.12, order + 0.12, dry * 1.3 - 0.1);
+        if (left <= 0.0) {
+            return half4(0.0);
+        }
         float rim = 1.0 - clamp((front - rr) / 0.14, 0.0, 1.0);
         float backrun = float(slow.g) * 0.3 * (1.0 - rim);
-        float granules = vnoise(q * 0.8) * 0.5 + vnoise(q * 2.1 + 9.0) * 0.5;
+        float granules = float(grain.eval(q / grainStep).r);
         float pigment = 0.32 + 0.48 * rim * rim - backrun + (granules - 0.5) * 0.14 + (fib - 0.5) * 0.08;
         pigment *= inside * (0.7 + 0.3 * smoothstep(0.0, 0.7, r));
-        float order = 0.7 * float(slow.b) + 0.3 * fib;
-        pigment *= 1.0 - smoothstep(order - 0.12, order + 0.12, dry * 1.3 - 0.1);
+        pigment *= left;
         pigment = clamp(pigment, 0.0, 1.0);
         half3 colour = tint * half(1.0 - 0.3 * rim * rim);
         return half4(colour * half(pigment), half(pigment));
@@ -313,10 +402,10 @@ private const val BAKED_WATERCOLOUR_BLOOM =
     """
 
 /**
- * The bloom's baked maps for one cover: its slow noise ([bakeBloomField]) and the paper's fibre
- * ([bakeBloomFibre]), shared by every cover.
+ * The bloom's baked maps for one cover: its slow noise ([bakeBloomField]), and the paper's fibre
+ * ([bakeBloomFibre]) and the pigment's granules ([bakeBloomGrain]), shared by every cover.
  */
-internal class BakedBloom(val field: Bitmap, val fibre: Bitmap)
+internal class BakedBloom(val field: Bitmap, val fibre: Bitmap, val grain: Bitmap)
 
 /** Draws the bloom's slow noise for [seed] into a map: lobes, backruns, drying order. */
 private const val BLOOM_FIELD_BAKE =
@@ -347,6 +436,35 @@ private const val BLOOM_FIBRE_BAKE =
     """
 
 /**
+ * Draws the bloom's granules into a tile [tile] dp across: [WATERCOLOUR_BLOOM]'s two value noises,
+ * their lattices wrapped to repeat across the tile.
+ */
+private const val BLOOM_GRAIN_BAKE =
+    FIBRE +
+        """
+    uniform float texel;
+    uniform float tile;
+
+    // vnoise, repeating every `cells` lattice cells.
+    float vnoiseWrapped(float2 p, float cells) {
+        float2 i = floor(p);
+        float2 f = fract(p);
+        float2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash12(mod(i, cells));
+        float b = hash12(mod(i + float2(1.0, 0.0), cells));
+        float c = hash12(mod(i + float2(0.0, 1.0), cells));
+        float d = hash12(mod(i + float2(1.0, 1.0), cells));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    half4 main(float2 t) {
+        float2 q = t * texel;
+        float granules = vnoiseWrapped(q * 0.8, tile * 0.8) * 0.5 + vnoiseWrapped(q * 2.1 + 9.0, tile * 2.1) * 0.5;
+        return half4(half(granules), 0.0, 0.0, 1.0);
+    }
+    """
+
+/**
  * The slow noise of the bloom under the book for [seed], over an area [widthDp] × [heightDp]: per
  * texel, the lobes of its edge (red), its backruns (green) and the order it dries in (blue) — the
  * terms of [WATERCOLOUR_BLOOM] that do not change as it plays. Off the main thread.
@@ -360,6 +478,15 @@ internal fun bakeBloomField(widthDp: Float, heightDp: Float, seed: Float): Bitma
 /** The paper's fibre ([FIBRE]'s `fibre`) over an area [widthDp] × [heightDp], in red. Off the main thread. */
 internal fun bakeBloomFibre(widthDp: Float, heightDp: Float): Bitmap =
     bakeMap(widthDp, heightDp, BLOOM_FIBRE_STEP_DP, RuntimeShader(BLOOM_FIBRE_BAKE))
+
+/**
+ * The pigment's granules — the fine noise of [WATERCOLOUR_BLOOM] — as a tile [BLOOM_GRAIN_TILE_DP]
+ * across that repeats, in red: the same for any size of bloom. Off the main thread.
+ */
+internal fun bakeBloomGrain(): Bitmap =
+    bakeMap(BLOOM_GRAIN_TILE_DP, BLOOM_GRAIN_TILE_DP, BLOOM_GRAIN_STEP_DP, RuntimeShader(BLOOM_GRAIN_BAKE).apply {
+        setFloatUniform("tile", BLOOM_GRAIN_TILE_DP)
+    })
 
 /**
  * [shader] drawn once on the GPU over a map of [widthDp] × [heightDp], a texel every [step] dp — each
@@ -379,16 +506,19 @@ private fun bakeMap(widthDp: Float, heightDp: Float, step: Float, shader: Runtim
 }
 
 /**
- * [WatercolourBloom] drawn from [baked] maps ([BAKED_WATERCOLOUR_BLOOM]): the same bloom, a few
- * samples a pixel. The maps are read as data, not colour, so nothing converts them on the way in.
+ * [WatercolourBloom] drawn from [baked] maps ([BAKED_WATERCOLOUR_BLOOM]): the same bloom, three
+ * reads a pixel and no noise. The maps are read as data, not colour, so nothing converts them on
+ * the way in.
  */
 internal class BakedWatercolourBloom(baked: BakedBloom) {
     private val shader =
         RuntimeShader(BAKED_WATERCOLOUR_BLOOM).apply {
             setInputBuffer("field", dataShader(baked.field))
             setInputBuffer("paper", dataShader(baked.fibre))
+            setInputBuffer("grain", grainShader(baked.grain))
             setFloatUniform("fieldStep", BLOOM_FIELD_STEP_DP)
             setFloatUniform("paperStep", BLOOM_FIBRE_STEP_DP)
+            setFloatUniform("grainStep", BLOOM_GRAIN_STEP_DP)
             setFloatUniform("lobesRange", BLOOM_LOBES_RANGE)
         }
     val brush = androidx.compose.ui.graphics.ShaderBrush(shader)
@@ -399,7 +529,7 @@ internal class BakedWatercolourBloom(baked: BakedBloom) {
         spread: Float,
         dry: Float,
         tint: androidx.compose.ui.graphics.Color,
-        squash: Float = size.height / size.width * 1.25f,
+        squash: Float = bloomSquash(size),
     ) {
         shader.setFloatUniform("size", size.width, size.height)
         shader.setFloatUniform("unit", density)
@@ -416,60 +546,11 @@ private fun dataShader(map: Bitmap): BitmapShader =
         filterMode = BitmapShader.FILTER_MODE_LINEAR
     }
 
-/**
- * What the layer drew, coming out of a watercolour bloom: shown from its middle outwards behind a
- * front that wanders in lobes as the bloom's edge does ([WATERCOLOUR_BLOOM]), as [spread] runs
- * 0 → 1, the colour just inside the front still wet and darker.
- */
-private const val WATERCOLOUR_EMERGE =
-    FIBRE +
-        """
-    uniform shader content;
-    uniform float2 size;
-    uniform float unit;
-    uniform float spread;
-    uniform float seed;
-
-    half4 main(float2 p) {
-        float2 q = p / unit;
-        float r = length((p - size * 0.5) / min(size.x, size.y)) * 2.0;
-        float lobes = (fbm(q * 0.02 + seed) - 0.5) * 0.45 + (fibre(q) - 0.5) * 0.1;
-        float front = spread * 1.75 - 0.2;
-        float rr = r + lobes;
-        float shown = smoothstep(front + 0.03, front - 0.05, rr);
-        if (shown <= 0.0) {
-            return half4(0.0);
-        }
-        half4 c = content.eval(p);
-        float behind = front - rr;
-        float wet = smoothstep(0.0, 0.04, behind) * (1.0 - smoothstep(0.06, 0.3, behind));
-        c.rgb *= half(1.0 - 0.3 * wet);
-        return c * half(shown);
+/** A tile of the granules, repeated every way and read nearest (see [BLOOM_GRAIN_STEP_DP]). */
+private fun grainShader(tile: Bitmap): BitmapShader =
+    BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+        filterMode = BitmapShader.FILTER_MODE_NEAREST
     }
-    """
-
-/**
- * Shows this layer coming out of a watercolour bloom (see [WATERCOLOUR_EMERGE]) as [progress] runs
- * 0 → 1, read at draw time; once it has come out in full it is drawn as it is, with no effect at
- * all. [seed] varies the front from one to the next.
- */
-@Composable
-internal fun Modifier.watercolourEmerge(progress: () -> Float, seed: Float = 0f): Modifier {
-    val shader = remember { RuntimeShader(WATERCOLOUR_EMERGE) }
-    return graphicsLayer {
-        val at = progress().coerceIn(0f, 1f)
-        if (size.width <= 0f || size.height <= 0f || at >= 1f) {
-            renderEffect = null
-            return@graphicsLayer
-        }
-        shader.setFloatUniform("size", size.width, size.height)
-        shader.setFloatUniform("unit", density)
-        shader.setFloatUniform("spread", at)
-        shader.setFloatUniform("seed", seed)
-        renderEffect =
-            AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
-    }
-}
 
 /** How ink of one kind sits in the paper — see [inkOnPaper]. Values are in `PanelStyle.kt`. */
 internal class InkLook(
@@ -487,12 +568,22 @@ internal class InkLook(
  * Draws this layer as ink in the paper, in [look]: feathered into the fibre, pooled along its edge,
  * pitted by the tooth. [wet] (0..1, read at draw time) is how fresh the ink is — wet ink spreads
  * less far. [level] is the alpha a line has on this layer: 1 for solid ink; less where each line
- * was put down clear already, so the ink keeps to it and is not made solid.
+ * was put down clear already, so the ink keeps to it and is not made solid — feathered, pooled and
+ * pitted just as a solid line would be, and no more opaque than it was put down. [origin] (read at draw
+ * time) is where the layer's top-left corner is on the page, in pixels, for a layer that covers only a piece of it:
+ * the paper's fibre is the page's, so the ink looks the same whatever piece the layer is.
  */
 @Composable
-internal fun Modifier.inkOnPaper(look: InkLook, wet: () -> Float = { 0f }, level: Float = 1f): Modifier {
+internal fun Modifier.inkOnPaper(
+    look: InkLook,
+    wet: () -> Float = { 0f },
+    level: Float = 1f,
+    origin: () -> Offset = { Offset.Zero },
+): Modifier {
     val shader = remember { RuntimeShader(INK_ON_PAPER) }
     return graphicsLayer {
+        val at = origin()
+        shader.setFloatUniform("origin", at.x, at.y)
         if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
         shader.setFloatUniform("unit", density)
         shader.setFloatUniform("spread", look.spread)
@@ -507,17 +598,25 @@ internal fun Modifier.inkOnPaper(look: InkLook, wet: () -> Float = { 0f }, level
 }
 
 /**
- * Shows this layer coming or going (see [INK_REVEAL]): written in along [direction] — a unit vector
- * in the page's axes, y down — as [progress] runs 0 → 1, or, with [soak], soaking away into the
- * paper. [progress] is read at draw time; at rest (written in full, or not soaking) the layer is
- * drawn as it is, with no effect at all. [seed] varies the blotches from one page to the next.
+ * Shows this layer coming or going (see [INK_REVEAL]) as [progress] runs 0 → 1: with [soak],
+ * soaking away into the paper; otherwise written in — in the soak's own blotches, or, given a
+ * [direction] (a unit vector in the page's axes, y down), sweeping in along it. [progress] is read
+ * at draw time; at rest (written in full, or not soaking) the layer is drawn as it is, with no
+ * effect at all. [seed] varies the blotches from one page to the next: a layer written in with the
+ * seed another soaked away with comes in through the same blotches, in the same order.
+ *
+ * A layer holding only a stretch of a page (see PageTransition.kt) says where its top-left corner
+ * is on the page, in pixels ([origin]), and how big the page is ([page]), both read at draw time —
+ * so it sweeps and blotches exactly as the whole page would there. By default the layer is the page.
  */
 @Composable
 internal fun Modifier.inkReveal(
     progress: () -> Float,
-    direction: Offset = Offset(0f, 1f),
+    direction: Offset? = null,
     soak: Boolean = false,
     seed: Float = 0f,
+    origin: () -> Offset = { Offset.Zero },
+    page: () -> Size? = { null },
 ): Modifier {
     val shader = remember { RuntimeShader(INK_REVEAL) }
     return graphicsLayer {
@@ -526,11 +625,15 @@ internal fun Modifier.inkReveal(
             renderEffect = null
             return@graphicsLayer
         }
-        shader.setFloatUniform("size", size.width, size.height)
+        val corner = origin()
+        val whole = page() ?: size
+        shader.setFloatUniform("origin", corner.x, corner.y)
+        shader.setFloatUniform("size", whole.width, whole.height)
         shader.setFloatUniform("unit", density)
         shader.setFloatUniform("progress", at)
-        shader.setFloatUniform("dir", direction.x, direction.y)
+        shader.setFloatUniform("dir", direction?.x ?: 0f, direction?.y ?: 0f)
         shader.setFloatUniform("soak", if (soak) 1f else 0f)
+        shader.setFloatUniform("blotch", if (direction == null) 1f else 0f)
         shader.setFloatUniform("seed", seed)
         renderEffect =
             AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()

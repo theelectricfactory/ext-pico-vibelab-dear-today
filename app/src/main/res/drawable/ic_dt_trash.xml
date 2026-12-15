@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Line icon: trash, in the line style of the others. Drawn white; tint at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M5.33333 8.66667H26.6667"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12 8.66667V6.66667C12 5.93029 12.597 5.33333 13.3333 5.33333H18.6667C19.403 5.33333 20 5.93029 20 6.66667V8.66667"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8 8.66667L9.33333 25.3333C9.4 26.1 10.0333 26.6667 10.8 26.6667H21.2C21.9667 26.6667 22.6 26.1 22.6667 25.3333L24 8.66667"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M13.3333 13.3333V21.3333"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M18.6667 13.3333V21.3333"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

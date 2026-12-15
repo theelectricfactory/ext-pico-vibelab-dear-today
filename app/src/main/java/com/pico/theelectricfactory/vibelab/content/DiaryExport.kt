@@ -7,6 +7,11 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -19,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -52,12 +56,90 @@ internal enum class ExportState(@StringRes val label: Int) {
     Failed(R.string.export_failed),
 }
 
+/** How much of the diary "Save as PDF" saves: one written day, a run of them, or every one. */
+internal enum class ExportScope(@StringRes val label: Int) {
+    OneDay(R.string.export_one_day),
+    SeveralDays(R.string.export_several_days),
+    WholeDiary(R.string.export_whole_diary),
+}
+
 /**
- * Saves the diary — [days], every day with something on it — as a PDF in Downloads/Dear Today: a
- * title page, then one spread per day, as the book prints it — on its [paper], the date and prompt
- * in its [ink], the photos, the writing, the drawing and the stickers where they lie. None of the paper
- * effects: what ink soaks into paper on the book is flat ink here. Its dates and prompts are in
- * the language of [strings], as the book shows them.
+ * What "Save as PDF" has been asked to save, chosen on the Settings page's right page before it
+ * saves: a [scope], and the days it runs [from] and [to] — indices into [written], every day with
+ * something on it, in order. The dates step only through those, so an empty day is never chosen and
+ * a day far back takes no more taps than its neighbour.
+ *
+ * It starts on one day: [openDay], the day open in the book, if it is written, or else the last one.
+ */
+@Stable
+internal class ExportChoice(val written: List<WrittenDay>, openDay: LocalDate) {
+    init {
+        require(written.isNotEmpty()) { "Nothing to choose from" }
+    }
+
+    private val start = written.indexOfFirst { it.day == openDay }.takeIf { it >= 0 } ?: written.lastIndex
+
+    var scope by mutableStateOf(ExportScope.OneDay)
+        private set
+
+    var from by mutableIntStateOf(start)
+        private set
+
+    var to by mutableIntStateOf(start)
+        private set
+
+    fun selectScope(next: ExportScope) {
+        scope = next
+    }
+
+    /** Moves the first day [by] written days; the last is pushed along, never left before it. */
+    fun stepFrom(by: Int) {
+        from = (from + by).coerceIn(written.indices)
+        if (to < from) to = from
+    }
+
+    /** Moves the last day [by] written days; the first is pushed back, never left after it. */
+    fun stepTo(by: Int) {
+        to = (to + by).coerceIn(written.indices)
+        if (from > to) from = to
+    }
+
+    /** The days that will be saved, in order. One day is [from]'s. */
+    val chosen: List<WrittenDay>
+        get() =
+            when (scope) {
+                ExportScope.OneDay -> listOf(written[from])
+                ExportScope.SeveralDays -> written.subList(from, to + 1)
+                ExportScope.WholeDiary -> written
+            }
+
+    /** One day is its spread alone; a run of days, or the whole diary, opens on a title page. */
+    val titlePage: Boolean
+        get() = scope != ExportScope.OneDay
+
+    /**
+     * The file's name, after the days it holds — "Dear Today 2026-11-11.pdf", "Dear Today 2026-11-11
+     * – 2026-11-18.pdf" — so one day saved never stands in for another. The whole diary is named
+     * after the day it was saved, as it always was.
+     */
+    fun fileName(): String {
+        val days = chosen
+        val first = days.first().day
+        val last = days.last().day
+        return when {
+            scope == ExportScope.WholeDiary -> "Dear Today ${LocalDate.now()}.pdf"
+            first == last -> "Dear Today $first.pdf"
+            else -> "Dear Today $first – $last.pdf"
+        }
+    }
+}
+
+/**
+ * Saves [days] — written days, in order — as a PDF in Downloads/Dear Today, named [fileName]: a
+ * title page if [titlePage], then one spread per day, as the book prints it — on its [paper], the
+ * date and prompt in its [ink], the photos, the writing, the drawing and the stickers where they lie.
+ * None of the paper effects: what ink soaks into paper on the book is flat ink here. Its dates and
+ * prompts are in the language of [strings], as the book shows them.
  *
  * Every position is a page fraction, so the pages are drawn again at the PDF's size; [pageWidthDp],
  * how many dp wide a page panel is, keeps the writing as big against the page as it is on the book.
@@ -66,6 +148,8 @@ internal enum class ExportState(@StringRes val label: Int) {
 internal suspend fun saveDiaryPdf(
     context: Context,
     days: List<WrittenDay>,
+    titlePage: Boolean,
+    fileName: String,
     paper: PaperColour,
     ink: BookInk,
     pageWidthDp: Float,
@@ -76,9 +160,11 @@ internal suspend fun saveDiaryPdf(
         val pdf = PdfDocument()
         try {
             val print = DiaryPrint(context, paper, ink, pageWidthDp, strings)
-            print.page(pdf) { with(print) { titlePage(days.first().day, days.last().day) } }
-            days.forEach { day -> print.page(pdf) { with(print) { spread(day) } } }
-            writeToDownloads(context, pdf, "Dear Today ${LocalDate.now()}.pdf")
+            if (titlePage) print.page(pdf) { with(print) { titlePage(days.first().day, days.last().day) } }
+            days.forEach { day ->
+                day.sheets.indices.forEach { sheet -> print.page(pdf) { with(print) { spread(day, sheet) } } }
+            }
+            writeToDownloads(context, pdf, fileName)
             ExportState.Saved
         } catch (e: Exception) {
             Log.w(TAG, "Could not save the diary", e)
@@ -118,11 +204,9 @@ private class DiaryPrint(
     pageWidthDp: Float,
     private val strings: AppStrings,
 ) {
-    private val resources = context.resources
     private val density = Density(density = PDF_PAGE_WIDTH_PT / pageWidthDp, fontScale = 1f)
     private val text = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
     private val pageHeight = (PDF_PAGE_WIDTH_PT * PAGE_HEIGHT_METERS / PAGE_WIDTH_METERS).roundToInt()
-    private val stickerArt = mutableMapOf<Int, ImageBitmap>()
     // Only the photos of the day being drawn are kept: a diary can hold many.
     private val photos = mutableMapOf<String, ImageBitmap?>()
     private var pages = 0
@@ -150,25 +234,26 @@ private class DiaryPrint(
     }
 
     /**
-     * One day's spread, as the Today tab shows it. Everything on it is drawn once, from the left
-     * page, its positions running on across the spine (x 1..2 is the right page) — so what crosses
-     * the spine carries on across it.
+     * One sheet of a day — [sheet], counted from 0 — as the Today tab shows it. Everything on it is
+     * drawn once, from the left page, its positions running on across the spine (x 1..2 is the right
+     * page) — so what crosses the spine carries on across it.
      *
      * **Nothing is clipped.** Skia turns a clip it cannot keep as a rectangle into a region when it
      * writes the PDF, and doing that for a page's clip once spun `PdfDocument.writeTo` forever
      * (`SkRegion::setPath`) — "Saving…" that never ended.
      */
-    fun DrawScope.spread(day: WrittenDay) {
+    fun DrawScope.spread(day: WrittenDay, sheet: Int) {
+        val pages = day.sheets[sheet]
         PageSide.entries.forEach { side -> onPage(side) { paperPage() } }
-        photos.keys.retainAll(day.pages.photos.map { it.file }.toSet())
+        photos.keys.retainAll(day.sheets.flatMap { it.photos }.map { it.file }.toSet())
         onPage(PageSide.Left) {
-            heading(day)
+            heading(day, sheet)
             // Photos first, stuck to the paper: the ink and the writing go over them, as on the page.
-            day.pages.photos.forEach { photo(it) }
-            strokes(day.pages.strokes)
-            day.pages.textBlocks.forEach { block(it) }
+            pages.photos.forEach { photo(it) }
+            strokes(pages.strokes)
+            pages.textBlocks.forEach { block(it) }
             // Stickers last, so they sit on top of the ink and the writing.
-            day.pages.stickers.forEach { sticker(it) }
+            pages.stickers.forEach { sticker(it) }
         }
         spine()
     }
@@ -239,21 +324,34 @@ private class DiaryPrint(
     }
 
     /**
-     * The left page's heading, as [PageHeading] and [PagePrompt] write it: the date, and under it
-     * the day's prompt — both lined up past the room the date's back arrow takes.
+     * The left page's heading, as [PageHeading] and [PagePrompt] write it: the date — and after it,
+     * for a day of more than one sheet, which this is — and under it the day's prompt, on its first
+     * sheet unless it is hidden — all lined up past the room the date's back arrow takes.
      */
-    private fun DrawScope.heading(day: WrittenDay) {
+    private fun DrawScope.heading(day: WrittenDay, sheet: Int) {
         val start = (PAGE_HEADING_START + PAGE_ARROW_HIT_SIZE).toPx()
         val width = size.width - start - SETTINGS_PAGE_PADDING.toPx()
+        val date = dateHeading(day.day, strings)
+        val dateStyle = TextStyle(fontFamily = pageFontFamily(strings.language), fontSize = PAGE_DATE_SIZE, color = ink.color)
+        writeOnRule(date, dateStyle, x = start, line = PAGE_HEADING_LINE, width = width)
+        sheetHeading(sheet, day.sheets.size, strings)?.let { words ->
+            val after = text.measure(date, dateStyle).size.width + PAGE_SHEET_GAP.toPx()
+            writeOnRule(
+                words,
+                TextStyle(
+                    fontFamily = pageFontFamily(strings.language),
+                    fontSize = PAGE_SHEET_SIZE,
+                    color = ink.color.copy(alpha = PAGE_PROMPT_ALPHA),
+                ),
+                x = start + after,
+                line = PAGE_HEADING_LINE,
+                width = (width - after).coerceAtLeast(0f),
+            )
+        }
+        if (sheet != 0) return
+        val prompt = day.prompt ?: return
         writeOnRule(
-            dateHeading(day.day, strings),
-            TextStyle(fontFamily = pageFontFamily(strings.language), fontSize = PAGE_DATE_SIZE, color = ink.color),
-            x = start,
-            line = PAGE_HEADING_LINE,
-            width = width,
-        )
-        writeOnRule(
-            promptText(day.prompt, strings),
+            promptText(prompt, strings),
             TextStyle(
                 fontFamily = pageFontFamily(strings.language),
                 fontSize = PAGE_PROMPT_SIZE,
@@ -298,13 +396,14 @@ private class DiaryPrint(
     }
 
     /**
-     * A text block as [PageTextBlock] lays it out: [TEXT_BLOCK_WIDTH] of the page from its top-left
-     * corner, the writing inset by [PAGE_TEXT_PADDING], turned about the block's centre.
+     * A text block as [PageTextBlock] lays it out: its own width of the page from its top-left
+     * corner — or, fitting its writing, its longest line out to the page's edge — the writing inset
+     * by [PAGE_TEXT_PADDING] and aligned as it is, turned about the block's centre.
      */
     private fun DrawScope.block(block: TextBlock) {
         if (block.text.isBlank()) return
         val padding = PAGE_TEXT_PADDING.toPx()
-        val width = size.width * TEXT_BLOCK_WIDTH
+        val room = (size.width * block.maxWidth - 2 * padding).roundToInt().coerceAtLeast(0)
         val layout =
             text.measure(
                 block.text,
@@ -314,9 +413,13 @@ private class DiaryPrint(
                     fontSize = block.size.fontSize,
                     lineHeight = block.size.lineHeight,
                     color = block.ink.color,
+                    textAlign = block.alignment.align,
                 ),
-                constraints = Constraints.fixedWidth((width - 2 * padding).roundToInt().coerceAtLeast(0)),
+                constraints = if (block.autoWidth) Constraints(maxWidth = room) else Constraints.fixedWidth(room),
             )
+        val width =
+            if (block.autoWidth) layout.size.width + 2 * padding + PAGE_TEXT_CURSOR_ROOM.toPx()
+            else size.width * block.width
         val left = size.width * block.x
         val top = size.height * block.y
         val height = layout.size.height + 2 * padding
@@ -344,10 +447,11 @@ private class DiaryPrint(
         }
     }
 
-    /** A sticker as [PageSticker] lays it out: [STICKER_SIZE] of the page, square, turned about its centre. */
+    /** A sticker as [PageSticker] lays it out: its size's share of the page, square, turned about its centre. */
     private fun DrawScope.sticker(placed: PlacedSticker) {
-        val art = stickerArt.getOrPut(placed.sticker.art) { ImageBitmap.imageResource(resources, placed.sticker.art) }
-        val box = size.width * STICKER_SIZE
+        // In the book's language: a Words sticker is drawn in each.
+        val art = strings.image(placed.sticker.art)
+        val box = size.width * placed.width
         val left = size.width * placed.x
         val top = size.height * placed.y
         // Fitted in its square, as the page's Icon fits it.

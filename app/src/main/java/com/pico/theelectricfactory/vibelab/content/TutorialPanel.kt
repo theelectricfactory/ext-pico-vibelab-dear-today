@@ -23,7 +23,7 @@ internal fun TourCardPanel(step: TourStep, onButton: () -> Unit, onSkip: (() -> 
             PanelBody(uiString(step.text), centered = true)
         },
         actions = {
-            PanelCard(onClick = onButton, centered = true, sound = sound) {
+            PanelCard(onClick = onButton, centered = true, sound = sound, tint = TOUR_CARD_TINT) {
                 GlyphLabel(painterResource(step.glyph), uiString(step.button), emphasized = true)
             }
             if (onSkip != null) PanelQuietAction(uiString(R.string.tour_skip), onSkip, fillWidth = true)

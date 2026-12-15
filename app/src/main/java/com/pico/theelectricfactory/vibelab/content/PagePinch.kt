@@ -112,15 +112,17 @@ internal class PagePinch(
 /**
  * Reports this page panel's pointers to [pinch], in spread coordinates — the right page continues
  * the left one's — and while a pinch is [PagePinch.active] swallows them before anything on the page
- * sees them. Goes outermost on the page, so it sees each event first.
+ * sees them. Goes outermost on the page, so it sees each event first — inside the panel's window on
+ * the page (see `pageWindow`), so positions are the whole page's. A page is several panels: each
+ * numbers its pointers on its own, so they are keyed by [source], the panel.
  */
-internal fun Modifier.pagePinch(pinch: PagePinch, side: PageSide): Modifier =
-    pointerInput(pinch, side) {
+internal fun Modifier.pagePinch(pinch: PagePinch, side: PageSide, source: Any = side): Modifier =
+    pointerInput(pinch, side, source) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val offsetX = if (side == PageSide.Right) size.width.toFloat() else 0f
-                fun keyOf(id: Any) = side to id
+                fun keyOf(id: Any) = source to id
                 event.changes.forEach { change ->
                     val at = change.position + Offset(offsetX, 0f)
                     when {
@@ -134,7 +136,7 @@ internal fun Modifier.pagePinch(pinch: PagePinch, side: PageSide): Modifier =
                 event.changes.forEach { change ->
                     if (change.changedToUpIgnoreConsumed()) pinch.release(keyOf(change.id))
                 }
-                pinch.retain(side, event.changes.filter { it.pressed }.map { keyOf(it.id) }.toSet())
+                pinch.retain(source, event.changes.filter { it.pressed }.map { keyOf(it.id) }.toSet())
                 if (swallow) event.changes.forEach { it.consume() }
             }
         }

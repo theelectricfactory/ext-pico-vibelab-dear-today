@@ -17,7 +17,9 @@ import com.pico.theelectricfactory.vibelab.R
  * Erasing — the pages and the settings both — asks first: while [confirmingErase], the right page
  * explains what erasing loses and offers Yes ([onEraseConfirmed]) or No ([onEraseCancelled]).
  * Closing the app asks the same way: while [confirmingExit], Yes ([onExitConfirmed]) or No
- * ([onExitCancelled]).
+ * ([onExitCancelled]). Saving as a PDF asks which days: while there is an [exportChoice], the right
+ * page offers one day, several or the whole diary, and Save ([onExportConfirmed]) or Cancel
+ * ([onExportCancelled]).
  *
  * Content only — the look comes from `PanelStyle.kt`, and the state from [DiarySettings].
  */
@@ -37,13 +39,18 @@ internal fun SettingsPageContent(
     onExit: () -> Unit = {},
     onExitConfirmed: () -> Unit = {},
     onExitCancelled: () -> Unit = {},
+    exportChoice: ExportChoice? = null,
+    onExportConfirmed: (ExportChoice) -> Unit = {},
+    onExportCancelled: () -> Unit = {},
 ) {
     // The right page sits further from the spine than the left.
-    SettingsPage(outer = side == PageSide.Right) {
+    SettingsPage(side) {
         when {
             side == PageSide.Left -> SettingsList(settings, onChooseCover, onErase, exportState, onExport, onExit)
             confirmingErase -> EraseConfirmation(onEraseConfirmed, onEraseCancelled)
             confirmingExit -> ExitConfirmation(onExitConfirmed, onExitCancelled)
+            exportChoice != null ->
+                ExportConfirmation(exportChoice, { onExportConfirmed(exportChoice) }, onExportCancelled)
             else -> SoundSettings(settings, onReplayTour)
         }
     }
@@ -206,5 +213,63 @@ private fun ExitConfirmation(onYes: () -> Unit, onNo: () -> Unit) {
     SettingsActions(line = 9) {
         PaperButton(uiString(R.string.exit_no), onNo)
         PaperButton(uiString(R.string.exit_yes), onYes, emphasized = true)
+    }
+}
+
+/**
+ * The right page while "Save as PDF" asks which days: one day, several or the whole diary (see
+ * [ExportChoice]), the day or days, then what that comes to, and the two answers.
+ */
+@Composable
+private fun ExportConfirmation(choice: ExportChoice, onSave: () -> Unit, onCancel: () -> Unit) {
+    val strings = LocalAppStrings.current
+    fun date(index: Int) = strings.date(R.string.date_full_pattern, choice.written[index].day)
+    SettingsHeading(uiString(R.string.export_ready))
+    SettingsRow(glyph = painterResource(R.drawable.ic_dt_export), label = uiString(R.string.export_scope), line = 3) {
+        val scope = choice.scope
+        PaperChoice(
+            text = uiString(scope.label),
+            onPrevious = { choice.selectScope(ExportScope.entries.before(scope)) },
+            onNext = { choice.selectScope(ExportScope.entries.after(scope)) },
+        )
+    }
+    when (choice.scope) {
+        ExportScope.OneDay ->
+            SettingsRow(glyph = painterResource(R.drawable.ic_dt_book_open), label = uiString(R.string.export_day), line = 5) {
+                PaperChoice(text = date(choice.from), onPrevious = { choice.stepFrom(-1) }, onNext = { choice.stepFrom(1) })
+            }
+        ExportScope.SeveralDays -> {
+            SettingsRow(glyph = painterResource(R.drawable.ic_dt_book_open), label = uiString(R.string.export_from), line = 5) {
+                PaperChoice(text = date(choice.from), onPrevious = { choice.stepFrom(-1) }, onNext = { choice.stepFrom(1) })
+            }
+            SettingsRow(glyph = painterResource(R.drawable.ic_dt_book_open), label = uiString(R.string.export_to), line = 7) {
+                PaperChoice(text = date(choice.to), onPrevious = { choice.stepTo(-1) }, onNext = { choice.stepTo(1) })
+            }
+        }
+        ExportScope.WholeDiary -> Unit
+    }
+    // One day says all it needs on its own line; a run of days, how many it comes to and over when.
+    if (choice.scope != ExportScope.OneDay) {
+        val days = choice.chosen
+        val first = days.first().day
+        val last = days.last().day
+        val span =
+            if (first == last) strings.date(R.string.date_full_pattern, first)
+            else
+                strings.format(
+                    R.string.date_range,
+                    strings.date(R.string.date_full_pattern, first),
+                    strings.date(R.string.date_full_pattern, last),
+                )
+        RuledParagraph(
+            text =
+                if (days.size == 1) strings.format(R.string.export_summary_one, span)
+                else strings.format(R.string.export_summary_many, days.size, span),
+            line = 9,
+        )
+    }
+    SettingsActions(line = 11) {
+        PaperButton(uiString(R.string.export_cancel), onCancel)
+        PaperButton(uiString(R.string.export_save), onSave, emphasized = true)
     }
 }

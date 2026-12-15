@@ -60,7 +60,7 @@ internal fun MonthPageContent(
             .toList()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        SettingsPage {
+        SettingsPage(side) {
             // Every column is as wide on both pages; the right page's three sit a little past centre.
             val lead = if (side == PageSide.Left) 0f else CALENDAR_RIGHT_PAGE_LEAD
             CalendarWeekdays(columns.map(strings::shortWeekday), lead)

@@ -16,17 +16,23 @@
     <string name="hint_draw">Draw anywhere on the page.</string>
     <string name="hint_stickers">Drag a sticker onto the page.</string>
     <string name="hint_photos">Add a photo, then drag it into place.</string>
+    <string name="hint_mouse">Tip: a Bluetooth mouse draws more precisely.</string>
 
     <!-- The tool dock and tool panel -->
     <string name="tool_write">Write</string>
     <string name="tool_draw">Draw</string>
     <string name="tool_stickers">Stickers</string>
     <string name="tool_photos">Photos</string>
+    <!-- The word each hand on the Write panel is shown in -->
+    <string name="handwriting_sample">Today</string>
     <string name="undo">Undo</string>
-    <string name="tool_medium">Medium</string>
-    <string name="tool_nib">Nib</string>
+    <string name="tool_medium">Brush</string>
+    <string name="tool_nib">Size</string>
     <string name="tool_ink">Ink</string>
     <string name="tool_eraser">Eraser</string>
+    <string name="text_align_left">Align left</string>
+    <string name="text_align_center">Centre</string>
+    <string name="text_align_right">Align right</string>
 
     <!-- The Photos panel, and a photo on the page -->
     <string name="photo_frame">Frame</string>
@@ -68,6 +74,16 @@
     <string name="stickers_botanical">Botanical</string>
     <string name="stickers_wax_seals">Wax Seals</string>
     <string name="stickers_ribbons">Ribbons</string>
+    <string name="stickers_washi">Washi &amp; Paper</string>
+    <string name="stickers_moods">Moods</string>
+    <string name="stickers_cozy">Cozy</string>
+    <string name="stickers_travel">Travel</string>
+    <string name="stickers_critters">Critters</string>
+    <string name="stickers_wellness">Wellness</string>
+    <string name="stickers_eastern">Eastern</string>
+    <string name="stickers_seasons">Seasons</string>
+    <string name="stickers_hobbies">Hobbies</string>
+    <string name="stickers_words">Words</string>
 
     <!-- The stickers (read aloud, not shown) -->
     <string name="sticker_sun">Sun</string>
@@ -100,10 +116,154 @@
     <string name="sticker_rosette">Rosette</string>
     <string name="sticker_bookmark">Bookmark</string>
     <string name="sticker_loop">Loop</string>
+    <string name="sticker_rainbow">Rainbow</string>
+    <string name="sticker_telescope">Telescope</string>
+    <string name="sticker_snowflake">Snowflake</string>
+    <string name="sticker_mushroom">Mushroom</string>
+    <string name="sticker_sunflower">Sunflower</string>
+    <string name="sticker_bee">Bee</string>
+    <string name="sticker_key">Key</string>
+    <string name="sticker_feather">Feather</string>
+    <string name="sticker_rose">Rose</string>
+    <string name="sticker_scroll">Scroll</string>
+    <string name="sticker_heart_ribbon">Heart ribbon</string>
+    <string name="sticker_medal">Medal</string>
+    <string name="sticker_spool">Ribbon spool</string>
+    <string name="sticker_washi_tape">Washi tape</string>
+    <string name="sticker_striped_tape">Striped tape</string>
+    <string name="sticker_paper_clip">Paper clip</string>
+    <string name="sticker_ticket">Ticket stub</string>
+    <string name="sticker_stamp">Postage stamp</string>
+    <string name="sticker_photo_corner">Photo corner</string>
+    <string name="sticker_torn_note">Torn note</string>
+    <string name="sticker_sticky_note">Sticky note</string>
+    <string name="sticker_push_pin">Push pin</string>
+    <string name="sticker_red_pin">Red push pin</string>
+    <string name="sticker_tag">Label tag</string>
+    <string name="sticker_envelope">Envelope</string>
+    <string name="sticker_snapshot">Snapshot</string>
+    <string name="sticker_happy">Happy</string>
+    <string name="sticker_calm">Calm</string>
+    <string name="sticker_excited">Excited</string>
+    <string name="sticker_tired">Tired</string>
+    <string name="sticker_sad">Sad</string>
+    <string name="sticker_loved">Loved</string>
+    <string name="sticker_proud">Proud</string>
+    <string name="sticker_anxious">Anxious</string>
+    <string name="sticker_silly">Silly</string>
+    <string name="sticker_grateful">Grateful</string>
+    <string name="sticker_sick">Sick</string>
+    <string name="sticker_grumpy">Grumpy</string>
+    <string name="sticker_coffee">Coffee</string>
+    <string name="sticker_teapot">Teapot</string>
+    <string name="sticker_croissant">Croissant</string>
+    <string name="sticker_candle">Candle</string>
+    <string name="sticker_books">Books</string>
+    <string name="sticker_cookie">Cookie</string>
+    <string name="sticker_slippers">Slippers</string>
+    <string name="sticker_houseplant">Houseplant</string>
+    <string name="sticker_record_player">Record player</string>
+    <string name="sticker_fireplace">Fireplace</string>
+    <string name="sticker_cocoa">Cocoa</string>
+    <string name="sticker_puzzle">Puzzle</string>
+    <string name="sticker_postmark">Postmark</string>
+    <string name="sticker_plane">Plane</string>
+    <string name="sticker_suitcase">Suitcase</string>
+    <string name="sticker_map_pin">Map pin</string>
+    <string name="sticker_compass">Compass</string>
+    <string name="sticker_boarding_pass">Boarding pass</string>
+    <string name="sticker_camera">Camera</string>
+    <string name="sticker_passport">Passport</string>
+    <string name="sticker_train">Train</string>
+    <string name="sticker_balloon">Hot-air balloon</string>
+    <string name="sticker_mountain">Mountain</string>
+    <string name="sticker_palm_tree">Palm tree</string>
+    <string name="sticker_cat">Cat</string>
+    <string name="sticker_fox">Fox</string>
+    <string name="sticker_bird">Bird</string>
+    <string name="sticker_hedgehog">Hedgehog</string>
+    <string name="sticker_bunny">Bunny</string>
+    <string name="sticker_owl">Owl</string>
+    <string name="sticker_dog">Dog</string>
+    <string name="sticker_frog">Frog</string>
+    <string name="sticker_snail">Snail</string>
+    <string name="sticker_bear">Bear</string>
+    <string name="sticker_duck">Duck</string>
+    <string name="sticker_whale">Whale</string>
+    <string name="sticker_water">Water</string>
+    <string name="sticker_yoga_hand">Yoga</string>
+    <string name="sticker_avocado">Avocado</string>
+    <string name="sticker_sneakers">Sneakers</string>
+    <string name="sticker_apple">Apple</string>
+    <string name="sticker_lotus">Lotus</string>
+    <string name="sticker_bath">Bath</string>
+    <string name="sticker_bike">Bike</string>
+    <string name="sticker_footprints">Footprints</string>
+    <string name="sticker_salad">Salad</string>
+    <string name="sticker_dumbbell">Dumbbell</string>
+    <string name="sticker_fresh_air">Fresh air</string>
+    <string name="sticker_sleep">Sleep</string>
+    <string name="sticker_heartbeat">Heartbeat</string>
+    <string name="sticker_lantern">Lantern</string>
+    <string name="sticker_red_envelope">Red envelope</string>
+    <string name="sticker_koi">Koi</string>
+    <string name="sticker_plum_blossom">Plum blossom</string>
+    <string name="sticker_lucky_cloud">Lucky cloud</string>
+    <string name="sticker_fan">Folding fan</string>
+    <string name="sticker_teacup">Teacup</string>
+    <string name="sticker_bamboo">Bamboo</string>
+    <string name="sticker_knot">Chinese knot</string>
+    <string name="sticker_paper_crane">Paper crane</string>
+    <string name="sticker_mooncake">Mooncake</string>
+    <string name="sticker_dumpling">Dumpling</string>
+    <string name="sticker_blossom">Blossom</string>
+    <string name="sticker_kite">Kite</string>
+    <string name="sticker_watermelon">Watermelon</string>
+    <string name="sticker_ice_cream">Ice cream</string>
+    <string name="sticker_pumpkin">Pumpkin</string>
+    <string name="sticker_acorn">Acorn</string>
+    <string name="sticker_fallen_leaf">Fallen leaf</string>
+    <string name="sticker_umbrella">Umbrella</string>
+    <string name="sticker_snowman">Snowman</string>
+    <string name="sticker_mitten">Mitten</string>
+    <string name="sticker_gift">Gift</string>
+    <string name="sticker_party_hat">Party hat</string>
+    <string name="sticker_palette">Palette</string>
+    <string name="sticker_guitar">Guitar</string>
+    <string name="sticker_skateboard">Skateboard</string>
+    <string name="sticker_watering_can">Watering can</string>
+    <string name="sticker_movie">Movie night</string>
+    <string name="sticker_controller">Game controller</string>
+    <string name="sticker_baking">Baking</string>
+    <string name="sticker_chess">Chess</string>
+    <string name="sticker_headphones">Headphones</string>
+    <string name="sticker_pottery">Pottery</string>
+    <string name="sticker_microphone">Microphone</string>
+    <string name="sticker_dice">Dice</string>
+    <string name="sticker_word_today">Today</string>
+    <string name="sticker_word_thanks">Thanks!</string>
+    <string name="sticker_word_yay">Yay!</string>
+    <string name="sticker_word_love">Love</string>
+    <string name="sticker_word_wow">Wow!</string>
+    <string name="sticker_word_oops">Oops!</string>
+    <string name="sticker_word_me_time">Me time</string>
+    <string name="sticker_word_goals">Goals</string>
+    <string name="sticker_word_remember">Remember</string>
+    <string name="sticker_word_happy_birthday">Happy birthday</string>
+    <string name="sticker_word_good_day">Good day</string>
+    <string name="sticker_word_rest">Rest</string>
 
     <!-- The prompt bar, and the prompts it cycles through -->
     <string name="prompt_eyebrow">Today\'s prompt</string>
     <string name="prompt_new">New prompt</string>
+    <string name="prompt_write">Write your own prompt</string>
+    <string name="prompt_write_placeholder">Write your own prompt for this day</string>
+    <string name="prompt_done">Done</string>
+    <string name="prompt_cancel">Cancel</string>
+    <string name="prompt_clear">Clear</string>
+    <string name="prompt_hide">Hide the prompt</string>
+    <string name="prompt_show">Show</string>
+    <string name="prompt_hidden">The prompt is hidden for this day.</string>
     <string name="prompt_smile">What made you smile today?</string>
     <string name="prompt_grateful">What are you grateful for right now?</string>
     <string name="prompt_notice">What did you notice today that you usually miss?</string>
@@ -113,8 +273,9 @@
 
     <!-- On the pages -->
     <string name="page_write_here">Write here…</string>
-    <string name="page_move">Move</string>
+    <string name="page_delete">Delete</string>
     <string name="page_rotate">Rotate</string>
+    <string name="page_width">Width</string>
     <string name="page_previous">Previous</string>
     <string name="page_next">Next</string>
 
@@ -195,6 +356,20 @@
     <string name="export_empty">Nothing to save yet</string>
     <string name="export_failed">Could not save</string>
 
+    <!-- "Save as PDF", asking which days, on the right page -->
+    <string name="export_scope">Save</string>
+    <string name="export_one_day">One day</string>
+    <string name="export_several_days">Several days</string>
+    <string name="export_whole_diary">Whole diary</string>
+    <string name="export_day">Day</string>
+    <string name="export_from">From</string>
+    <string name="export_to">To</string>
+    <!-- What will be saved: how many days, and the dates they run over. -->
+    <string name="export_summary_one">1 day: %1$s</string>
+    <string name="export_summary_many">%1$d days: %2$s</string>
+    <string name="export_cancel">Cancel</string>
+    <string name="export_save">Save</string>
+
     <!-- The Settings page, right -->
     <string name="settings_sound">Sound</string>
     <string name="settings_music">Music</string>
@@ -237,4 +412,7 @@
     <string name="photo_allow_settings">Allow in Settings</string>
     <string name="photo_more">Choose more photos</string>
     <string name="photo_none">No photos on this headset yet.</string>
+    <!-- A day over more than one sheet: which one is open, after the date; and the "+" that adds one. -->
+    <string name="page_sheet">P. %1$d/%2$d</string>
+    <string name="page_add_sheet">Add a page</string>
 </resources>

@@ -3,20 +3,25 @@ package com.pico.theelectricfactory.vibelab.content
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.MutableFloatState
 import kotlin.math.sqrt
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,6 +37,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import java.time.LocalDate
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.annotation.DrawableRes
@@ -60,6 +67,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -70,11 +78,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.toOffset
+import kotlin.math.ceil
+import kotlin.math.floor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.RepeatMode
@@ -88,8 +101,10 @@ import androidx.compose.ui.unit.TextUnit
 import com.pico.theelectricfactory.vibelab.R
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -118,6 +133,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import android.graphics.RenderNode
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.Canvas as DrawCanvas
+import androidx.compose.ui.graphics.drawscope.draw
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
@@ -136,6 +159,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -155,8 +181,11 @@ import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Icon
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.design.TextField
+import com.pico.spatial.ui.design.TextFieldDefaults
 import com.pico.spatial.ui.foundation.haptic.controllerHapticFeedback
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
+import com.pico.spatial.ui.foundation.hover.SpatialHoverEffectGroup
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffectGroup
 import com.pico.spatial.ui.foundation.hover.tween as hoverTween
 import com.pico.spatial.ui.foundation.layout.offset
@@ -186,7 +215,14 @@ internal val PANEL_GAP = 40.dp
 
 internal val TOOL_DOCK_WIDTH = 280.dp
 internal val TOOL_PANEL_WIDTH = 440.dp
-internal val PROMPT_PANEL_WIDTH = 680.dp
+internal val PROMPT_PANEL_WIDTH = 760.dp
+
+/** The most a prompt of the writer's own may run to: the page prints it on two lines at most. */
+internal const val PROMPT_MAX_LENGTH = 70
+
+/** The prompt field's clear button: a light cross, in a round reach a little wider than it. */
+internal val PROMPT_CLEAR_SIZE = 20.dp
+internal val PROMPT_CLEAR_PADDING = 8.dp
 
 internal val PANEL_CORNER_RADIUS = 28.dp
 internal val PANEL_CARD_CORNER_RADIUS = 18.dp
@@ -217,10 +253,35 @@ internal val DASH_COLOR = Color.White.copy(alpha = 0.7f)
 
 /** Writing on the diary's pages — its sizes are [TextSize]. The page panel is ~530 dp across. */
 internal val PAGE_TEXT_PADDING = 8.dp
+/** What a text block that fits its writing keeps past its longest line, for the cursor at its end. */
+internal val PAGE_TEXT_CURSOR_ROOM = 4.dp
+/** How faint a choice on a panel is drawn while it cannot be picked. */
+internal val DISABLED_CHOICE_ALPHA = 0.3f
 internal val PAGE_TEXT_CORNER_RADIUS = 10.dp
-internal val PAGE_DELETE_SIZE = 32.dp
+/**
+ * A selected page item's handles: white line glyphs, [PAGE_HANDLE_GLYPH_SIZE], each in a reach of
+ * its own [PAGE_HANDLE_SIZE] across, all outside the item.
+ */
 internal val PAGE_HANDLE_SIZE = 44.dp
-internal val PAGE_DELETE_BACKGROUND = Color.Black.copy(alpha = 0.45f)
+internal val PAGE_HANDLE_GLYPH_SIZE = 30.dp
+/** How far below the item the delete handle's centre sits — above it instead where the page ends first. */
+internal val PAGE_DELETE_DROP = 28.dp
+/** How far past a text block's right edge the width handle's centre sits. */
+internal val PAGE_WIDTH_OUTSET = 24.dp
+/**
+ * How far out from the item's bottom-right corner, along each side, the rotate handle's centre
+ * sits. `ic_dt_turn` draws its arc round the corner at that point: change one with the other.
+ */
+internal val PAGE_TURN_OUTSET = 12.5.dp
+/**
+ * How far past a page item its turning layer reaches, while it wears its handles — as far as any
+ * handle does (delete, below it), its shadow too. See [withHandleRoom].
+ */
+internal val PAGE_HANDLE_ROOM = 80.dp
+/** The soft shadow under a handle's white glyph, so it reads on the palest paper. */
+internal val PAGE_HANDLE_SHADOW = Color(0xFF281910).copy(alpha = 0.5f)
+internal val PAGE_HANDLE_SHADOW_OFFSET = 1.5.dp
+internal val PAGE_HANDLE_SHADOW_BLUR = 4.dp
 internal val DIVIDER_THICKNESS = 1.dp
 internal val DIVIDER_COLOR = Color.White.copy(alpha = 0.35f)
 internal val NIB_HIT_SIZE = 64.dp
@@ -239,10 +300,24 @@ internal val SUBPANEL_BACKGROUND_TINT = Color(0xFFFFC6B3).copy(alpha = 0.1f)
 /** The warm wash a selected card gets — the glass take on the design's gold active state. */
 internal val SELECTED_CARD_TINT = Color(0xFFFFD9A8).copy(alpha = 0.38f)
 
+/**
+ * The tour's glass — its cards, its callouts and their arrow discs — washed in a saturated gold, so
+ * the tour never reads as one of the app's own panels. Its button a step deeper than the card.
+ */
+internal val TOUR_GOLD = Color(0xFFADE3E8)
+internal val TOUR_BACKGROUND_TINT = TOUR_GOLD.copy(alpha = 0.40f)
+internal val TOUR_CARD_TINT = TOUR_GOLD.copy(alpha = 0.42f)
+
 internal val SELECTION_RING_COLOR = Color.White
 
+/**
+ * The dark halo round every word on the glass, so white text still reads where the room behind
+ * the panel is bright: the glass is thin, and a sunlit wall shows through it near white. Warm, like
+ * the handles' shadow on the pages, and wide enough to sit under each letter rather than beside it.
+ * Offset and blur are in pixels.
+ */
 internal val PANEL_TEXT_SHADOW =
-    Shadow(color = Color.Black.copy(alpha = 0.25f), offset = Offset(0f, 1f), blurRadius = 2f)
+    Shadow(color = Color(0xFF281910).copy(alpha = 0.4f), offset = Offset(0f, 1f), blurRadius = 9f)
 
 internal fun TextStyle.withPanelTextShadow(): TextStyle = copy(shadow = PANEL_TEXT_SHADOW)
 
@@ -322,16 +397,71 @@ internal fun PanelEyebrow(text: String) {
     )
 }
 
-/** The day's prompt on the prompt bar, under its eyebrow: one line, italic, a step over body. */
+/**
+ * The day's prompt on the prompt bar, under its eyebrow: up to two lines, italic, a step over body.
+ * [faint] for what stands in for it while it is hidden.
+ */
 @Composable
-internal fun PromptText(text: String) {
+internal fun PromptText(text: String, faint: Boolean = false) {
     Text(
         text = text,
         style =
             PicoTheme.typography.titleMedium.copy(fontStyle = FontStyle.Italic).withPanelTextShadow(),
-        color = PicoTheme.colorScheme.labelPrimary,
+        color = if (faint) PicoTheme.colorScheme.labelSecondary else PicoTheme.colorScheme.labelPrimary,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Where the writer puts a prompt of their own, on the prompt bar in place of the day's: one line in
+ * the prompt's own italic, up to [PROMPT_MAX_LENGTH] long. It takes the keyboard as soon as it shows,
+ * and the keyboard's Done is [onDone].
+ */
+@Composable
+internal fun PromptField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val style = PicoTheme.typography.titleMedium.copy(fontStyle = FontStyle.Italic).withPanelTextShadow()
+    TextField(
+        value = value,
+        onValueChange = { onValueChange(it.replace('\n', ' ').take(PROMPT_MAX_LENGTH)) },
+        modifier = modifier.fillMaxWidth().focusRequester(focusRequester),
+        placeholder = { Text(text = placeholder, style = style) },
+        // Its own clear button, not SpatialUI's: that one is drawn dark, and cannot be tinted.
+        trailingContent =
+            if (value.isEmpty()) null
+            else {
+                {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dt_close),
+                        contentDescription = uiString(R.string.prompt_clear),
+                        modifier =
+                            Modifier.clip(CircleShape)
+                                .tappable({ onValueChange("") })
+                                .padding(PROMPT_CLEAR_PADDING)
+                                .size(PROMPT_CLEAR_SIZE),
+                        tint = PicoTheme.colorScheme.labelPrimary,
+                    )
+                }
+            },
+        textStyle = style,
+        singleLine = true,
+        keyboardOptions =
+            KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        colors =
+            TextFieldDefaults.textFieldColors(
+                textColor = PicoTheme.colorScheme.labelPrimary,
+                placeholderColor = PicoTheme.colorScheme.labelSecondary,
+            ),
+        clearable = false,
     )
 }
 
@@ -410,7 +540,8 @@ private fun Modifier.tappable(
  * Order in the chain matters: `clip` comes first so the material, the tint and the highlight all
  * follow the rounded corners. [selected] adds a warm wash on top of the glass. [fillWidth] = false
  * lets the card wrap its content, for a button that sits beside other content in a row; [centered]
- * centres the content, for tiles. [sound] is what a tap on it sounds like.
+ * centres the content, for tiles. [sound] is what a tap on it sounds like. [tint] is the wash over
+ * the glass — the tour's button passes [TOUR_CARD_TINT].
  */
 @Composable
 internal fun PanelCard(
@@ -420,6 +551,7 @@ internal fun PanelCard(
     fillWidth: Boolean = true,
     centered: Boolean = false,
     sound: Sfx? = Sfx.Tap,
+    tint: Color = SUBPANEL_BACKGROUND_TINT,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -430,7 +562,7 @@ internal fun PanelCard(
                 .offset(z = FLOATING_CARD_Z_OFFSET)
                 .clip(RoundedCornerShape(PANEL_CARD_CORNER_RADIUS))
                 .backgroundMaterial(true, SUBPANEL_MATERIAL)
-                .background(SUBPANEL_BACKGROUND_TINT)
+                .background(tint)
                 .then(if (selected) Modifier.background(SELECTED_CARD_TINT) else Modifier)
                 .tappable(onClick, sound = sound)
                 .padding(20.dp, 16.dp),
@@ -438,6 +570,22 @@ internal fun PanelCard(
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
+}
+
+/**
+ * A [PanelCard] holding a line icon alone, wrapping it, for a control beside other content in a
+ * row whose glyph says what it does. [description] names it, for whoever cannot see it.
+ */
+@Composable
+internal fun PanelIconCard(glyph: Painter, description: String, onClick: () -> Unit, sound: Sfx? = Sfx.Tap) {
+    PanelCard(onClick = onClick, fillWidth = false, sound = sound) {
+        Icon(
+            painter = glyph,
+            contentDescription = description,
+            modifier = Modifier.size(GLYPH_SIZE),
+            tint = PicoTheme.colorScheme.labelPrimary,
+        )
+    }
 }
 
 /**
@@ -689,17 +837,38 @@ private fun Modifier.dashedOutline(cornerRadius: Dp): Modifier = drawBehind {
  * [onTap], when set, gets taps on the bare paper as fractions (0..1) of the page — across, then
  * down. Taps that land on something placed on the page (a text block) are that thing's, not this.
  * Place children with [atPageFraction].
+ *
+ * What is on the page does not show in the strip [hidden], across it as fractions of the page's
+ * width: on the right page the ribbon lies over the paper there, and what reaches into it goes under
+ * it. Only the drawing is cut: the page keeps its size, and taps and strokes still reach all of it.
  */
 @Composable
 internal fun PageSurface(
     onTap: ((Offset) -> Unit)?,
+    hidden: ClosedFloatingPointRange<Float>? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var pageSize by remember { mutableStateOf(IntSize.Zero) }
+    val laidOut = remember { PageCoordinates() }
     Box(
         modifier =
             Modifier.fillMaxSize()
                 .onSizeChanged { pageSize = it }
+                // Placed before its children are, so they can measure themselves against it.
+                .onPlaced { laidOut.coordinates = it }
+                .then(
+                    if (hidden == null) Modifier
+                    else
+                        Modifier.drawWithContent {
+                            clipRect(
+                                left = size.width * hidden.start,
+                                right = size.width * hidden.endInclusive,
+                                clipOp = ClipOp.Difference,
+                            ) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                )
                 .then(
                     if (onTap == null) Modifier
                     else
@@ -711,23 +880,48 @@ internal fun PageSurface(
                 )
     ) {
         // Children that move by dragging need the page's size to turn pixels into fractions.
-        CompositionLocalProvider(LocalPageSize provides pageSize) { content() }
+        CompositionLocalProvider(
+            LocalPageSize provides pageSize,
+            LocalPageCoordinates provides laidOut::coordinates,
+        ) {
+            content()
+        }
     }
 }
 
 /** The size of the [PageSurface] a child sits on, in pixels. */
 private val LocalPageSize = compositionLocalOf { IntSize.Zero }
 
+/** Where a [PageSurface] was last placed — see [LocalPageCoordinates]. */
+private class PageCoordinates {
+    var coordinates: LayoutCoordinates? = null
+}
+
+/**
+ * The [PageSurface] a child sits on, as laid out — to measure where on the page the child is. A
+ * page panel shows only a stretch of the page (see `pageWindow`), so its root is not the page.
+ */
+internal val LocalPageCoordinates = staticCompositionLocalOf<() -> LayoutCoordinates?> { { null } }
+
 /**
  * Places a child of a [PageSurface] with its top-left corner at ([x], [y]) and its width at
  * [widthFraction], all as fractions of the page — so it sits on the same spot of the paper at any
- * panel size.
+ * panel size. A child that may [fit] takes as little of that width as it needs.
  */
-internal fun Modifier.atPageFraction(x: Float, y: Float, widthFraction: Float): Modifier =
+internal fun Modifier.atPageFraction(x: Float, y: Float, widthFraction: Float, fit: Boolean = false): Modifier =
+    atPageFraction(x, y, { widthFraction }, fit)
+
+/**
+ * [atPageFraction], its width read as it is laid out: a width that changes — a text block being
+ * resized — lays out this alone again, never what else is on the page.
+ */
+internal fun Modifier.atPageFraction(x: Float, y: Float, widthFraction: () -> Float, fit: Boolean = false): Modifier =
     layout { measurable, constraints ->
-        val width = (constraints.maxWidth * widthFraction).roundToInt()
+        val width = (constraints.maxWidth * widthFraction()).roundToInt()
         val placeable =
-            measurable.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0))
+            measurable.measure(
+                constraints.copy(minWidth = if (fit) 0 else width, maxWidth = width, minHeight = 0)
+            )
         // The node spans the whole page and places the child inside it. Sized to the child but
         // drawn offset, its bounds would no longer cover the child, and taps on it would miss.
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -739,17 +933,59 @@ internal fun Modifier.atPageFraction(x: Float, y: Float, widthFraction: Float): 
     }
 
 /**
+ * Shifts a child of a [PageSurface] by [shift] — fractions of the page, read as it is drawn — on a
+ * layer of its own, put after [atPageFraction]. For a drag under way (see
+ * `JournalState.moveShift`): moving the layer redraws nothing, neither the child nor what else is on
+ * the page. Compose moves the child's input with the layer, so the drag goes on.
+ *
+ * **The layer is the child's size**, with room for its handles ([withHandleRoom]), never the
+ * page's: a panel leaves out a layer whose bounds lie off its stretch, and a page-sized layer,
+ * shifted, would keep bounds far from the child — carried onto the facing page, the child would be
+ * missing from that page's panels, or show cut at their seams.
+ */
+@Composable
+internal fun Modifier.shiftedOnPage(shift: () -> Offset): Modifier {
+    val page = LocalPageSize.current
+    return withHandleRoom(
+        PAGE_HANDLE_ROOM,
+        Modifier.graphicsLayer {
+            val by = shift()
+            translationX = by.x * page.width
+            translationY = by.y * page.height
+        },
+    )
+}
+
+/**
  * A block of writing on a page, typed with the system keyboard and drawn in the block's own hand
  * and ink — no field chrome, so it reads as written on the paper.
  *
- * [selected] outlines it, and with [showControls] offers a move handle (top left), a delete button
- * (top right) and a rotate handle (bottom right), and the block is drawn turned by [rotation]; while
- * [editable] a selected block also takes the keyboard. Tapping it selects it. The block moves by its
- * handle only — dragging across the text itself is the field's own gesture, for selecting text.
+ * [selected] outlines it, and with [showControls] offers a delete button (top right), a rotate
+ * handle (bottom left) and a width handle (bottom right, [onResize]); the block is drawn turned by
+ * [rotation] and [turn] — a turn under way, read as it is drawn — its lines set by [textAlign]
+ * across its width; [onGestureEnd] once a drag moving it or a turn ends; while [editable] a
+ * selected block also takes the keyboard.
  *
- * The keyboard's action key is "Done", not a line break: it lets go of the block ([onDone]), and the
- * keyboard goes with it. The text still wraps at the block's edge. A keyboard that sends a line
- * break anyway is taken the same way: the break is not written, and the block is done.
+ * With [showControls] — the Write tool — a block not [editable] is moved like a sticker or a photo,
+ * by dragging the block itself: selected first if it was not, never with the keyboard. A tap on it
+ * is [onTap]: the first selects it, the next types into it (see `JournalState.typing`). Once it
+ * takes the keyboard the field has its own gestures: a tap places the cursor, a drag selects words.
+ *
+ * The keyboard's Enter key starts a new line in the same block, and the text also wraps at the
+ * block's edge. A block is let go by tapping bare paper or picking another tool, and the keyboard
+ * goes with it.
+ *
+ * A block that may [fitWidth] is only as wide as its longest line — or its "Write here…", while it
+ * is empty — within the width it is given, which its lines wrap at. The first time what is typed
+ * into it wraps there, [onWidthFilled]: that width is the one the writer has chosen. While it is
+ * being moved its lines still fit the room it is moved into; but if it is left wrapping at the edge,
+ * the next move, turn or resize keeps the width it has.
+ *
+ * A block never grows past the bottom of its page, [top] being where it starts down it. A key that
+ * would make it is not written, and [onRefuse] — the stop's sound; deleting is always taken. Its
+ * width handle stops before its lines would reach that far, and while it is selected
+ * [onTooBigSizes] gets the [TextSize]s it would run off the page in, which the Write panel does not
+ * offer. Its height is measured unturned.
  */
 @Composable
 internal fun PageTextBlock(
@@ -758,6 +994,7 @@ internal fun PageTextBlock(
     fontWeight: FontWeight,
     fontSize: TextUnit,
     lineHeight: TextUnit,
+    textAlign: TextAlign,
     ink: Color,
     selected: Boolean,
     editable: Boolean,
@@ -768,11 +1005,37 @@ internal fun PageTextBlock(
     onMove: (dx: Float, dy: Float) -> Unit,
     rotation: Float,
     onRotate: (degrees: Float) -> Unit,
+    onResize: (dw: Float, shownWidth: Float, pageAspect: Float) -> Unit,
     onGestureStart: () -> Unit,
-    onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    fitWidth: Boolean = false,
+    onWidthFilled: () -> Unit = {},
+    top: Float = 0f,
+    onRefuse: () -> Unit = {},
+    onTooBigSizes: (Set<TextSize>) -> Unit = {},
+    onTap: () -> Unit = {},
+    turn: () -> Float = { 0f },
+    onGestureEnd: () -> Unit = {},
 ) {
     var blockSize by remember { mutableStateOf(IntSize.Zero) }
+    val measurer = rememberTextMeasurer()
+    val pageSize = LocalPageSize.current
+    // The width the block is given to lay its lines out in — all of it, or as much as a block that
+    // fits its writing may take — which is where they wrap.
+    var givenWidth by remember { mutableIntStateOf(0) }
+    val padding = with(LocalDensity.current) { PAGE_TEXT_PADDING.roundToPx() }
+    // Seen while laying the block out, acted on once it is laid out. The text it was last laid out
+    // with tells a line wrapped by typing from one wrapped already, before the keyboard came.
+    var filled by remember { mutableStateOf(false) }
+    val laidOutText = remember { arrayOfNulls<String>(1) }
+    val currentOnWidthFilled by rememberUpdatedState(onWidthFilled)
+    LaunchedEffect(filled) {
+        if (filled) {
+            filled = false
+            currentOnWidthFilled()
+        }
+    }
+    val placeholder = uiString(R.string.page_write_here)
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(selected, editable) {
@@ -785,96 +1048,284 @@ internal fun PageTextBlock(
             fontSize = fontSize,
             lineHeight = lineHeight,
             color = ink,
+            textAlign = textAlign,
         )
-    // Rotated about its own centre — after the placement, so it turns in place. A graphics layer
-    // also turns the block's input, so taps and handles keep working at any angle.
-    Box(modifier = modifier.graphicsLayer { rotationZ = rotation }.onSizeChanged { blockSize = it }) {
-        BasicTextField(
-            value = text,
-            onValueChange = { new ->
-                // Enter, from a keyboard that sends it as a line break: done, nothing written.
-                if (new.count { it == '\n' } > text.count { it == '\n' }) onDone() else onTextChange(new)
-            },
-            enabled = editable,
-            textStyle = style,
-            cursorBrush = SolidColor(ink),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
-            modifier =
-                Modifier.fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { if (it.isFocused) onSelect() }
-                    .then(if (selected) Modifier.dashedOutline(PAGE_TEXT_CORNER_RADIUS) else Modifier)
-                    // Inside the outline, which is the page's own marking, not ink.
-                    .inkOnPaper(WRITTEN_INK_LOOK)
-                    .padding(PAGE_TEXT_PADDING),
-            decorationBox = { field ->
-                if (text.isEmpty() && selected) {
-                    Text(text = uiString(R.string.page_write_here), style = style.copy(color = ink.copy(alpha = 0.4f)))
+    val shown = if (text.isEmpty() && selected) placeholder else text
+    // How tall [content] makes the block, in [at], its lines wrapping at [width] — as the field
+    // lays it out — and whether a block that tall would run off the bottom of the page.
+    fun heightOf(content: String, at: TextStyle = style, width: Int = givenWidth): Int =
+        measurer
+            .measure(content, at, constraints = Constraints(maxWidth = (width - 2 * padding).coerceAtLeast(0)))
+            .size
+            .height + 2 * padding
+    fun runsOff(height: Int): Boolean =
+        givenWidth > 0 && pageSize.height > 0 && height > pageSize.height * (1f - top)
+    // Taller than now and off the page: refused. Never shorter, so deleting is always taken.
+    fun outgrows(height: Int): Boolean = runsOff(height) && height > heightOf(text)
+    val tooBig =
+        remember(text, fontFamily, fontWeight, fontSize, givenWidth, pageSize, top, selected) {
+            if (!selected || givenWidth == 0) emptySet()
+            else
+                TextSize.entries
+                    .filter { size ->
+                        size.fontSize != fontSize &&
+                            outgrows(heightOf(text, style.copy(fontSize = size.fontSize, lineHeight = size.lineHeight)))
+                    }
+                    .toSet()
+        }
+    val currentOnTooBigSizes by rememberUpdatedState(onTooBigSizes)
+    LaunchedEffect(tooBig, selected) { if (selected) currentOnTooBigSizes(tooBig) }
+    // Keeps the width it is given; and, fitting its writing, measures it as the field will lay it
+    // out, the longest line wrapping at the width given — then gives the field just that, and the
+    // room the cursor takes after it.
+    val fit =
+        Modifier.layout { measurable, constraints ->
+            givenWidth = constraints.maxWidth
+            if (!fitWidth) {
+                val placeable = measurable.measure(constraints)
+                return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            val room = (constraints.maxWidth - 2 * padding).coerceAtLeast(0)
+            val lines = measurer.measure(shown, style, constraints = Constraints(maxWidth = room))
+            // More lines than the writer broke it into: one wrapped at the edge, as it was typed.
+            val typed = editable && text.isNotEmpty() && text != laidOutText[0]
+            if (typed && lines.lineCount > text.count { it == '\n' } + 1) filled = true
+            laidOutText[0] = text
+            val width =
+                (lines.size.width + 2 * padding + PAGE_TEXT_CURSOR_ROOM.roundToPx())
+                    .coerceAtMost(constraints.maxWidth)
+            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+    // A move, a turn or a resize starting. A block fitting its writing that already wraps at the
+    // edge — moved there, or written before blocks kept the width they filled — keeps that width
+    // from now on.
+    val startGesture = {
+        onGestureStart()
+        if (fitWidth && text.isNotEmpty() && givenWidth > 0) {
+            val lines =
+                measurer.measure(
+                    text,
+                    style,
+                    constraints = Constraints(maxWidth = (givenWidth - 2 * padding).coerceAtLeast(0)),
+                )
+            if (lines.lineCount > text.count { it == '\n' } + 1) onWidthFilled()
+        }
+    }
+    val context = LocalContext.current
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentStartGesture by rememberUpdatedState(startGesture)
+    val currentOnMove by rememberUpdatedState(onMove)
+    val currentOnGestureEnd by rememberUpdatedState(onGestureEnd)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentPageSize by rememberUpdatedState(pageSize)
+    val currentRotation by rememberUpdatedState(rotation)
+    // Moved by dragging it, as a sticker is — each gesture its own pointerInput, as they see one
+    // event stream. Not while it takes the keyboard: then a drag is the field's, selecting words.
+    val handled =
+        if (!showControls || editable) Modifier
+        else
+            Modifier.pointerInput(Unit) { detectTapGestures { currentOnTap() } }
+                .pointerInput(Unit) {
+                    detectSpatialDragGesture(
+                        context = context,
+                        onDragStart = { _, _ ->
+                            if (!currentSelected) currentOnSelect()
+                            currentStartGesture()
+                        },
+                        onDragEnd = { currentOnGestureEnd() },
+                        onDragCancel = { currentOnGestureEnd() },
+                    ) { drag ->
+                        val page = currentPageSize
+                        if (page.width > 0 && page.height > 0) {
+                            // Arrives in the block's turned frame; the page's is what it moves in.
+                            val step = Offset(drag.dragAmount.x, drag.dragAmount.y).turnedBy(currentRotation)
+                            currentOnMove(step.x / page.width, step.y / page.height)
+                        }
+                    }
                 }
-                field()
-            },
-        )
-        if (selected && showControls) {
-            PageItemControls(
-                itemSize = blockSize,
-                rotation = rotation,
-                onGestureStart = onGestureStart,
-                onMove = onMove,
-                onRotate = onRotate,
-                onDelete = onDelete,
+    Box(modifier = modifier.then(fit).onSizeChanged { blockSize = it }) {
+        // Rotated about its own centre — after the placement, so it turns in place. A graphics
+        // layer also turns the block's input, so taps, drags and handles keep working at any angle.
+        Box(modifier = Modifier.graphicsLayer { rotationZ = rotation + turn() }.then(handled)) {
+            BasicTextField(
+                value = text,
+                onValueChange = { new -> if (outgrows(heightOf(new))) onRefuse() else onTextChange(new) },
+                enabled = editable,
+                textStyle = style,
+                cursorBrush = SolidColor(ink),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) onSelect() }
+                        .then(if (selected) Modifier.dashedOutline(PAGE_TEXT_CORNER_RADIUS) else Modifier)
+                        // Inside the outline, which is the page's own marking, not ink.
+                        .inkOnPaper(WRITTEN_INK_LOOK)
+                        .padding(PAGE_TEXT_PADDING),
+                decorationBox = { field ->
+                    if (text.isEmpty() && selected) {
+                        Text(text = placeholder, style = style.copy(color = ink.copy(alpha = 0.4f)))
+                    }
+                    field()
+                },
             )
+        }
+        // The handles on a layer of their own, turned with the block, with room for them (see
+        // [withHandleRoom]) — the field's own layer is left as it is, as is how it shows its cursor.
+        if (selected && showControls) {
+            Box(
+                modifier =
+                    Modifier.matchParentSize()
+                        .withHandleRoom(PAGE_HANDLE_ROOM, Modifier.graphicsLayer { rotationZ = rotation + turn() })
+            ) {
+                PageItemControls(
+                    itemSize = blockSize,
+                    onGestureStart = startGesture,
+                    onGestureEnd = onGestureEnd,
+                    onRotate = onRotate,
+                    // Narrower is taller: it stops before its lines would run off the page.
+                    onResize = { dw, shownWidth, pageAspect ->
+                        val narrower = ((shownWidth + dw) * pageSize.width).roundToInt()
+                        if (dw >= 0f || !outgrows(heightOf(text, width = narrower))) {
+                            onResize(dw, shownWidth, pageAspect)
+                        }
+                    },
+                    onDelete = onDelete,
+                )
+            }
         }
     }
 }
 
 /**
- * The handles a selected page item wears — a text block, a sticker or a photo — each hanging half
- * off its corner: delete (top right), rotate (bottom right) and, given [onMove], move (top left).
- * Only a text block has that: a sticker or a photo moves by dragging it, while dragging across a
- * text block selects its words. [itemSize] is the item's own size, which the rotate handle turns
- * about the centre of, and [rotation] its turn, which the move handle undoes. [onGestureStart] runs
- * as a move or a turn begins, so each one is a single step for Undo.
+ * [layer] — the graphics layer that turns a page item — made [room] larger than the item on every
+ * side, the item keeping its own size and place. A page is several panels (see `JournalPages.kt`),
+ * each drawing the whole page, and a panel leaves out a layer lying wholly off its stretch — with
+ * everything in it, the item's handles too, which reach past the item: a handle lying over a seam
+ * would show only on the panel the item is on, cut off at the seam. Room for the handles keeps them
+ * in the layer's bounds, so the next panel draws its share of them. The layer stays centred on the
+ * item, so it still turns and scales about the item's centre.
+ */
+private fun Modifier.withHandleRoom(room: Dp, layer: Modifier): Modifier =
+    layout { measurable, constraints ->
+        val m = room.roundToPx()
+        val placeable = measurable.measure(constraints.grownBy(2 * m))
+        layout(placeable.width - 2 * m, placeable.height - 2 * m) { placeable.place(-m, -m) }
+    }
+        .then(layer)
+        .layout { measurable, constraints ->
+            val m = room.roundToPx()
+            val placeable = measurable.measure(constraints.grownBy(-2 * m))
+            layout(placeable.width + 2 * m, placeable.height + 2 * m) { placeable.place(m, m) }
+        }
+
+/** These constraints [by] pixels larger — or smaller, given a negative [by] — each way. */
+private fun Constraints.grownBy(by: Int): Constraints {
+    fun grown(size: Int) = if (size == Constraints.Infinity) size else (size + by).coerceAtLeast(0)
+    return Constraints(grown(minWidth), grown(maxWidth), grown(minHeight), grown(maxHeight))
+}
+
+/**
+ * The handles a selected page item wears — a text block, a sticker or a photo — white glyphs, all
+ * outside it: delete under its middle, rotate round its bottom-right corner and, given [onResize] —
+ * a text block's width — width off the middle of its right edge. Each item moves by being dragged
+ * itself. Where the page ends before there is room for delete under the item, it goes above it.
+ * [itemSize] is the item's own size, which the rotate handle turns about the centre of.
+ * [onGestureStart] runs as a turn or a resize begins, so each one is a single step for Undo, and
+ * [onGestureEnd] as it ends.
  */
 @Composable
 private fun BoxScope.PageItemControls(
     itemSize: IntSize,
-    rotation: Float,
     onGestureStart: () -> Unit,
-    onMove: ((dx: Float, dy: Float) -> Unit)?,
+    onGestureEnd: () -> Unit,
     onRotate: (degrees: Float) -> Unit,
     onDelete: () -> Unit,
+    onResize: ((dw: Float, shownWidth: Float, pageAspect: Float) -> Unit)? = null,
 ) {
-    if (onMove != null) {
-        PageMoveHandle(
-            rotation = rotation,
-            onStart = onGestureStart,
-            onMove = onMove,
-            modifier = Modifier.align(Alignment.TopStart),
-        )
-    }
+    val deleteReach = PAGE_DELETE_DROP + PAGE_HANDLE_SIZE / 2
+    val deleteReachPx = with(LocalDensity.current) { deleteReach.toPx() }
+    var deleteAbove by remember { mutableStateOf(false) }
+    // Where the item lies on the page, turned or not, says which side delete has room on.
+    Box(
+        modifier =
+            Modifier.matchParentSize().onGloballyPositioned { item ->
+                val page = item.findRootCoordinates().size
+                deleteAbove = item.boundsInRoot().bottom + deleteReachPx > page.height
+            }
+    )
     PageRotateHandle(
         blockSize = itemSize,
         onStart = onGestureStart,
+        onEnd = onGestureEnd,
         onRotate = onRotate,
         modifier = Modifier.align(Alignment.BottomEnd),
     )
+    if (onResize != null) {
+        PageWidthHandle(
+            blockSize = itemSize,
+            onStart = onGestureStart,
+            onEnd = onGestureEnd,
+            onResize = onResize,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+    }
     Box(
         modifier =
-            Modifier.align(Alignment.TopEnd)
-                .offsetXY(x = PAGE_DELETE_SIZE / 2, y = -PAGE_DELETE_SIZE / 2)
-                .size(PAGE_DELETE_SIZE)
+            Modifier.align(if (deleteAbove) Alignment.TopCenter else Alignment.BottomCenter)
+                .offsetXY(y = if (deleteAbove) -(PAGE_HANDLE_SIZE / 2 + PAGE_DELETE_DROP) else PAGE_HANDLE_SIZE / 2 + PAGE_DELETE_DROP)
+                .size(PAGE_HANDLE_SIZE)
                 .clip(CircleShape)
-                .background(PAGE_DELETE_BACKGROUND)
+                .handleHoverGroup(PageHandleHover.delete)
                 .tappable(onDelete, sound = Sfx.Remove),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = "✕", style = PicoTheme.typography.bodyMedium, color = Color.White)
+        PageHandleGlyph(
+            painter = painterResource(R.drawable.ic_dt_trash),
+            description = uiString(R.string.page_delete),
+            size = PAGE_HANDLE_GLYPH_SIZE,
+        )
     }
 }
 
 /**
- * A sticker stuck on a page: the die-cut art, square, turned by [rotation] about its centre.
+ * The hover groups the page item handles light up in, one per handle — shared by every page panel.
+ * A page is several panels (see `JournalPages.kt`), each drawing the whole page, and the system
+ * lights a control looked at only on the panel the gaze lands on: a handle lying across a seam lit
+ * up cut in two. In one group, both its halves light together. Only one item on the pages is
+ * selected at a time, so one group per handle is enough.
+ */
+private object PageHandleHover {
+    val rotate: SpatialHoverEffectGroup = SpatialHoverEffectGroup.obtain()
+    val width: SpatialHoverEffectGroup = SpatialHoverEffectGroup.obtain()
+    val delete: SpatialHoverEffectGroup = SpatialHoverEffectGroup.obtain()
+}
+
+/** In [group], lit when any of its copies is looked at — see [PageHandleHover]. */
+private fun Modifier.handleHoverGroup(group: SpatialHoverEffectGroup): Modifier =
+    spatialHoverEffectGroup(group.behavior(SpatialHoverEffectGroup.Behavior.TriggerAndResponder))
+
+/** A page item handle's white line glyph, a soft shadow under it so it reads on the palest paper. */
+@Composable
+private fun PageHandleGlyph(painter: Painter, description: String?, size: Dp) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            painter = painter,
+            contentDescription = null,
+            modifier =
+                Modifier.size(size)
+                    .offsetXY(y = PAGE_HANDLE_SHADOW_OFFSET)
+                    .blur(PAGE_HANDLE_SHADOW_BLUR, BlurredEdgeTreatment.Unbounded),
+            tint = PAGE_HANDLE_SHADOW,
+        )
+        Icon(painter = painter, contentDescription = description, modifier = Modifier.size(size), tint = Color.White)
+    }
+}
+
+/**
+ * A sticker stuck on a page: the die-cut art, square, turned by [rotation] and [turn] — a turn
+ * under way, read as it is drawn — about its centre; [onGestureEnd] once that turn ends.
  *
  * While [interactive] (the Stickers tool) a tap selects it, a selected sticker is outlined and
  * wears rotate and delete handles, and dragging the sticker itself lifts it off the page — which is
@@ -885,8 +1336,8 @@ private fun BoxScope.PageItemControls(
  * the drag carrying it is this composable's and would end with it. Otherwise
  * the sticker takes no input at all, so drawing and writing pass straight through it.
  *
- * A [fresh] sticker, just stuck down, comes out of a watercolour bloom ([StickerBloom]) that then
- * dries off the paper; [onSettled] once it has. [seed] keeps each sticker's bloom its own.
+ * A [fresh] sticker, just stuck down, is pressed onto the paper ([rememberStickerPress]): it lands a
+ * little large and settles to its size; [onSettled] once it has.
  */
 @Composable
 internal fun PageSticker(
@@ -905,11 +1356,12 @@ internal fun PageSticker(
     onLiftEnd: (cancelled: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     fresh: Boolean = false,
-    seed: Float = 0f,
     onSettled: () -> Unit = {},
+    turn: () -> Float = { 0f },
+    onGestureEnd: () -> Unit = {},
 ) {
     var stickerSize by remember { mutableStateOf(IntSize.Zero) }
-    val bloom = rememberStickerBloom(fresh, onSettled)
+    val press = rememberStickerPress(fresh, onSettled)
     val context = LocalContext.current
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnLiftStart by rememberUpdatedState(onLiftStart)
@@ -919,20 +1371,24 @@ internal fun PageSticker(
     Box(
         modifier =
             modifier
-                .graphicsLayer {
-                    rotationZ = rotation
-                    alpha = if (lifted) 0f else 1f
-                }
+                .withHandleRoom(
+                    if (selected && interactive && !lifted) PAGE_HANDLE_ROOM else 0.dp,
+                    Modifier.graphicsLayer {
+                        rotationZ = rotation + turn()
+                        alpha = if (lifted) 0f else 1f
+                        // Read here, at draw time: the press redraws the sticker, never recomposes it.
+                        scaleX = press.value
+                        scaleY = press.value
+                    },
+                )
                 .onSizeChanged { stickerSize = it }
     ) {
-        StickerBloom(bloom, seed, Modifier.matchParentSize())
         Icon(
             painter = art,
             contentDescription = name,
             modifier =
                 Modifier.fillMaxWidth()
                     .aspectRatio(1f)
-                    .watercolourEmerge({ bloom.emerge.floatValue }, seed)
                     .then(if (selected) Modifier.dashedOutline(PAGE_TEXT_CORNER_RADIUS) else Modifier)
                     .then(
                         if (interactive)
@@ -962,10 +1418,8 @@ internal fun PageSticker(
         if (selected && interactive && !lifted) {
             PageItemControls(
                 itemSize = stickerSize,
-                rotation = rotation,
                 onGestureStart = onGestureStart,
-                // It moves by being lifted and carried.
-                onMove = null,
+                onGestureEnd = onGestureEnd,
                 onRotate = onRotate,
                 onDelete = onDelete,
             )
@@ -974,82 +1428,29 @@ internal fun PageSticker(
 }
 
 /**
- * How a sticker comes out of its watercolour as it is stuck down: a bloom in
- * [STICKER_BLOOM_TINT], [STICKER_BLOOM_REACH] times the sticker's size and [STICKER_BLOOM_STRENGTH]
- * strong, spreads over [STICKER_BLOOM_SPREAD_MILLIS]; the sticker comes out of it
- * [STICKER_EMERGE_DELAY_MILLIS] in, over [STICKER_EMERGE_MILLIS]; then the bloom dries off the paper
- * over [STICKER_BLOOM_DRY_MILLIS]. A muted warm sepia, so it sits under any sticker.
+ * How a sticker is pressed onto the paper as it is stuck down: it lands [STICKER_PRESS_FROM] times
+ * its size and springs to it — [STICKER_PRESS_DAMPING] lets it give a touch past, as a thumb
+ * pressing it flat would — settling in about a fifth of a second.
  */
-internal val STICKER_BLOOM_TINT = Color(0xFFA88C70)
-internal const val STICKER_BLOOM_REACH = 1.36f
-internal const val STICKER_BLOOM_STRENGTH = 0.75f
-internal const val STICKER_BLOOM_SPREAD_MILLIS = 700
-internal const val STICKER_EMERGE_DELAY_MILLIS = 120
-internal const val STICKER_EMERGE_MILLIS = 650
-internal const val STICKER_BLOOM_DRY_MILLIS = 1400
-
-/** Where a sticker's bloom is (0..1 each, read at draw time) — see [rememberStickerBloom]. */
-internal class StickerBloomState(fresh: Boolean) {
-    val spread = mutableFloatStateOf(0f)
-    val dry = mutableFloatStateOf(0f)
-    val emerge = mutableFloatStateOf(if (fresh) 0f else 1f)
-}
+internal const val STICKER_PRESS_FROM = 1.12f
+internal const val STICKER_PRESS_DAMPING = 0.5f
+internal const val STICKER_PRESS_STIFFNESS = 900f
 
 /**
- * Runs a sticker's bloom each time it is [fresh]ly stuck down — spreading, the sticker coming out
- * of it, drying — and calls [onSettled] once it has dried.
+ * Presses a sticker down each time it is [fresh]ly stuck — its scale, read at draw time — and calls
+ * [onSettled] once it has settled.
  */
 @Composable
-private fun rememberStickerBloom(fresh: Boolean, onSettled: () -> Unit): StickerBloomState {
-    val state = remember { StickerBloomState(fresh) }
+private fun rememberStickerPress(fresh: Boolean, onSettled: () -> Unit): Animatable<Float, AnimationVector1D> {
+    val scale = remember { Animatable(1f) }
     val currentOnSettled by rememberUpdatedState(onSettled)
     LaunchedEffect(fresh) {
         if (!fresh) return@LaunchedEffect
-        state.spread.floatValue = 0f
-        state.dry.floatValue = 0f
-        state.emerge.floatValue = 0f
-        coroutineScope {
-            launch {
-                animate(0f, 1f, animationSpec = tween(STICKER_BLOOM_SPREAD_MILLIS, easing = LinearOutSlowInEasing)) { value, _ ->
-                    state.spread.floatValue = value
-                }
-            }
-            launch {
-                delay(STICKER_EMERGE_DELAY_MILLIS.toLong())
-                animate(0f, 1f, animationSpec = tween(STICKER_EMERGE_MILLIS, easing = FastOutSlowInEasing)) { value, _ ->
-                    state.emerge.floatValue = value
-                }
-            }
-        }
-        animate(0f, 1f, animationSpec = tween(STICKER_BLOOM_DRY_MILLIS, easing = LinearEasing)) { value, _ ->
-            state.dry.floatValue = value
-        }
+        scale.snapTo(STICKER_PRESS_FROM)
+        scale.animateTo(1f, spring(STICKER_PRESS_DAMPING, STICKER_PRESS_STIFFNESS))
         currentOnSettled()
     }
-    return state
-}
-
-/**
- * The watercolour a sticker comes out of: a bloom ([WatercolourBloom]) [STICKER_BLOOM_REACH] times
- * the size of what it is laid under, centred on it, drawn only while it is spreading or drying.
- */
-@Composable
-private fun StickerBloom(bloom: StickerBloomState, seed: Float, modifier: Modifier) {
-    val brush = remember { WatercolourBloom() }
-    Spacer(
-        modifier =
-            modifier.drawBehind {
-                val spread = bloom.spread.floatValue
-                val dry = bloom.dry.floatValue
-                if (spread <= 0f || dry >= 1f) return@drawBehind
-                val area = size * STICKER_BLOOM_REACH
-                val corner = Offset((size.width - area.width) / 2, (size.height - area.height) / 2)
-                brush.update(area, density, spread, dry, STICKER_BLOOM_TINT, seed, squash = 1f)
-                translate(corner.x, corner.y) {
-                    drawRect(brush.brush, size = area, alpha = STICKER_BLOOM_STRENGTH)
-                }
-            }
-    )
+    return scale
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1341,11 +1742,12 @@ private fun rememberPhotoDevelop(developing: Boolean, onDeveloped: () -> Unit): 
 
 /**
  * One of the user's photos on a page (see [drawPhoto]), the copy kept as [file], turned by
- * [rotation] about its centre.
+ * [rotation] and [turn] — a turn under way, read as it is drawn — about its centre.
  *
  * While [interactive] (the Photos tool) a tap selects it, and dragging the photo itself moves it
- * across the spread — over the spine too; a selected photo is outlined and wears rotate and delete
- * handles. Otherwise it takes no input at all, so drawing and writing pass straight over it.
+ * across the spread — over the spine too, [onGestureEnd] once the drag ends; a selected photo is
+ * outlined and wears rotate and delete handles. Otherwise it takes no input at all, so drawing and
+ * writing pass straight over it.
  * A [developing] photo, just added, lands and develops; [onDeveloped] once it has.
  */
 @Composable
@@ -1364,6 +1766,8 @@ internal fun PagePhoto(
     modifier: Modifier = Modifier,
     developing: Boolean = false,
     onDeveloped: () -> Unit = {},
+    turn: () -> Float = { 0f },
+    onGestureEnd: () -> Unit = {},
 ) {
     val image = rememberPhotoBitmap(file)
     val develop = rememberPhotoDevelop(developing, onDeveloped)
@@ -1373,17 +1777,21 @@ internal fun PagePhoto(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnGestureStart by rememberUpdatedState(onGestureStart)
     val currentOnMove by rememberUpdatedState(onMove)
+    val currentOnGestureEnd by rememberUpdatedState(onGestureEnd)
     val currentRotation by rememberUpdatedState(rotation)
     Box(
         modifier =
             modifier
-                .graphicsLayer {
-                    rotationZ = rotation
-                    val landed = (develop.floatValue / PHOTO_LAND).coerceAtMost(1f)
-                    alpha = landed
-                    scaleX = 1f + PHOTO_LAND_SCALE * (1f - landed)
-                    scaleY = scaleX
-                }
+                .withHandleRoom(
+                    if (selected && interactive) PAGE_HANDLE_ROOM else 0.dp,
+                    Modifier.graphicsLayer {
+                        rotationZ = rotation + turn()
+                        val landed = (develop.floatValue / PHOTO_LAND).coerceAtMost(1f)
+                        alpha = landed
+                        scaleX = 1f + PHOTO_LAND_SCALE * (1f - landed)
+                        scaleY = scaleX
+                    },
+                )
                 .onSizeChanged { photoSize = it }
     ) {
         Canvas(
@@ -1400,7 +1808,9 @@ internal fun PagePhoto(
                                         onDragStart = {
                                             currentOnSelect()
                                             currentOnGestureStart()
-                                        }
+                                        },
+                                        onDragEnd = { currentOnGestureEnd() },
+                                        onDragCancel = { currentOnGestureEnd() },
                                     ) { change, drag ->
                                         change.consume()
                                         val page = currentPageSize
@@ -1421,10 +1831,8 @@ internal fun PagePhoto(
         if (selected && interactive) {
             PageItemControls(
                 itemSize = photoSize,
-                rotation = rotation,
                 onGestureStart = onGestureStart,
-                // It moves by being dragged.
-                onMove = null,
+                onGestureEnd = onGestureEnd,
                 onRotate = onRotate,
                 onDelete = onDelete,
             )
@@ -1507,21 +1915,26 @@ internal fun PhotoFrameSample(frame: PhotoFrame, label: String) {
 
 /**
  * A text size choice: an "A" drawn at [sampleSize] in a fixed rounded-square hit area, outlined
- * when selected — the same look as a [NibDot], so the two pickers read as siblings.
+ * when selected — the same look as a [NibDot], so the two pickers read as siblings. One not
+ * [enabled] is faded and takes no taps.
  */
 @Composable
-internal fun TextSizeChoice(sampleSize: TextUnit, selected: Boolean, onClick: () -> Unit) {
+internal fun TextSizeChoice(sampleSize: TextUnit, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     val shape = RoundedCornerShape(NIB_CORNER_RADIUS)
     Box(
         modifier =
             Modifier.size(NIB_HIT_SIZE)
+                .alpha(if (enabled) 1f else DISABLED_CHOICE_ALPHA)
                 .clip(shape)
                 .then(if (selected) Modifier.background(SELECTED_CARD_TINT) else Modifier)
                 .then(
                     if (selected) Modifier.border(SELECTION_RING_WIDTH, SELECTION_RING_COLOR, shape)
                     else Modifier
                 )
-                .tappable(onClick, role = Role.RadioButton, sound = Sfx.Select),
+                .then(
+                    if (enabled) Modifier.tappable(onClick, role = Role.RadioButton, sound = Sfx.Select)
+                    else Modifier
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1565,6 +1978,44 @@ internal fun PanelChip(
         )
     }
 }
+
+/**
+ * A sticker sheet's chip: the sheet's icon ([StickerTheme.icon]), round, on the [PanelChip] recipe — tinted
+ * when it is the sheet showing. [name] is what it says to a screen reader; the panel names the
+ * sheet picked over its stickers.
+ */
+@Composable
+internal fun StickerThemeChip(
+    art: Painter,
+    name: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            // Sits on a PanelTabTrack, so it floats a step in front of the track's own depth.
+            modifier.offset(z = FLOATING_CARD_Z_OFFSET)
+                .aspectRatio(1f)
+                .clip(CircleShape)
+                .backgroundMaterial(true, SUBPANEL_MATERIAL)
+                .background(if (selected) SELECTED_CARD_TINT else SUBPANEL_BACKGROUND_TINT)
+                .tappable(onClick, role = Role.Tab, sound = Sfx.Select)
+                .padding(STICKER_THEME_CHIP_PADDING),
+    ) {
+        Icon(
+            painter = art,
+            contentDescription = name,
+            modifier = Modifier.fillMaxSize(),
+            // Full-colour illustrations: tinting would flatten them to silhouettes.
+            tint = Color.Unspecified,
+        )
+    }
+}
+
+/** Room round the sticker in a sheet's chip. */
+internal val STICKER_THEME_CHIP_PADDING = 5.dp
 
 /** A secondary, borderless text action — the dock's Undo. */
 @Composable
@@ -1652,7 +2103,7 @@ internal fun CenteredGlassPanel(
             Modifier.width(width)
                 .clip(RoundedCornerShape(PANEL_CORNER_RADIUS))
                 .backgroundMaterial(true, PANEL_MATERIAL)
-                .background(PANEL_BACKGROUND_TINT)
+                .background(TOUR_BACKGROUND_TINT)
                 .padding(TOUR_CARD_PADDING_X, TOUR_CARD_PADDING_Y),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(PANEL_ITEM_GAP * 2),
@@ -1715,7 +2166,7 @@ internal fun CalloutPanel(
                 Modifier.width(TOUR_CALLOUT_WIDTH)
                     .clip(RoundedCornerShape(PANEL_CORNER_RADIUS))
                     .backgroundMaterial(true, PANEL_MATERIAL)
-                    .background(PANEL_BACKGROUND_TINT)
+                    .background(TOUR_BACKGROUND_TINT)
                     .tappable(onClick)
                     // As much under the content as over it: "Skip tour" brings its own padding. The
                     // disc on the bottom edge sits clear of both, between the line and the link;
@@ -1747,7 +2198,7 @@ private fun CalloutArrowDisc(degrees: Float, modifier: Modifier) {
                 .offset(z = FLOATING_CARD_Z_OFFSET)
                 .clip(CircleShape)
                 .backgroundMaterial(true, PANEL_MATERIAL)
-                .background(PANEL_BACKGROUND_TINT),
+                .background(TOUR_BACKGROUND_TINT),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -1855,56 +2306,9 @@ private fun Offset.turnedBy(degrees: Float): Offset {
 }
 
 /**
- * The grip on a selected page item's top-left corner: drag it to move the item. [onMove] gets each
- * step of the drag as a fraction of the page, so the item stays on the same spot of the paper.
- *
- * The handle sits inside the item, which is turned by [rotation] — so the drag arrives in the item's
- * turned frame, and is turned back by the same angle into the page's before the item moves by it.
- */
-@Composable
-private fun PageMoveHandle(
-    rotation: Float,
-    onStart: () -> Unit,
-    onMove: (dx: Float, dy: Float) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val currentOnStart by rememberUpdatedState(onStart)
-    val pageSize = LocalPageSize.current
-    val currentPageSize by rememberUpdatedState(pageSize)
-    val currentOnMove by rememberUpdatedState(onMove)
-    val currentRotation by rememberUpdatedState(rotation)
-    Box(
-        modifier =
-            modifier
-                .offsetXY(x = -PAGE_HANDLE_SIZE / 2, y = -PAGE_HANDLE_SIZE / 2)
-                .size(PAGE_HANDLE_SIZE)
-                .clip(CircleShape)
-                .background(PAGE_DELETE_BACKGROUND)
-                .spatialHoverEffect()
-                .pointerInput(Unit) {
-                    detectDragGestures(onDragStart = { currentOnStart() }) { change, drag ->
-                        change.consume()
-                        val page = currentPageSize
-                        if (page.width > 0 && page.height > 0) {
-                            val step = drag.turnedBy(currentRotation)
-                            currentOnMove(step.x / page.width, step.y / page.height)
-                        }
-                    }
-                },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_dt_move),
-            contentDescription = uiString(R.string.page_move),
-            modifier = Modifier.size(PAGE_HANDLE_SIZE * 0.6f),
-            tint = Color.White,
-        )
-    }
-}
-
-/**
- * The grip on a selected page item's bottom-right corner: drag it round the item's centre to turn
- * the item. [onRotate] gets each step of the turn in degrees, clockwise.
+ * The arc round a selected page item's bottom-right corner, just outside it: drag it round the
+ * item's centre to turn the item. [onRotate] gets each step of the turn in degrees, clockwise, and
+ * [onEnd] runs as it is let go.
  *
  * Each step is the change in the pointer's angle about the item's centre ([blockSize] / 2). The
  * pointer arrives in the item's own, already-turned frame, so measuring steps rather than an
@@ -1914,27 +2318,37 @@ private fun PageMoveHandle(
 private fun PageRotateHandle(
     blockSize: IntSize,
     onStart: () -> Unit,
+    onEnd: () -> Unit,
     onRotate: (degrees: Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnEnd by rememberUpdatedState(onEnd)
     val currentBlockSize by rememberUpdatedState(blockSize)
     val currentOnRotate by rememberUpdatedState(onRotate)
     Box(
         modifier =
             modifier
-                .offsetXY(x = PAGE_HANDLE_SIZE / 2, y = PAGE_HANDLE_SIZE / 2)
+                .offsetXY(x = PAGE_HANDLE_SIZE / 2 + PAGE_TURN_OUTSET, y = PAGE_HANDLE_SIZE / 2 + PAGE_TURN_OUTSET)
                 .size(PAGE_HANDLE_SIZE)
                 .clip(CircleShape)
-                .background(PAGE_DELETE_BACKGROUND)
+                .handleHoverGroup(PageHandleHover.rotate)
                 .spatialHoverEffect()
                 .pointerInput(Unit) {
-                    detectDragGestures(onDragStart = { currentOnStart() }) { change, _ ->
+                    detectDragGestures(
+                        onDragStart = { currentOnStart() },
+                        onDragEnd = { currentOnEnd() },
+                        onDragCancel = { currentOnEnd() },
+                    ) { change, _ ->
                         change.consume()
                         val block = currentBlockSize
-                        // The handle's top-left in the block's frame: it hangs half off the corner.
+                        // The handle's top-left in the block's frame: centred just out from the corner.
+                        val outset = PAGE_TURN_OUTSET.toPx()
                         val origin =
-                            Offset(block.width - size.width / 2f, block.height - size.height / 2f)
+                            Offset(
+                                block.width - size.width / 2f + outset,
+                                block.height - size.height / 2f + outset,
+                            )
                         val center = Offset(block.width / 2f, block.height / 2f)
                         val from = origin + change.previousPosition - center
                         val to = origin + change.position - center
@@ -1950,11 +2364,70 @@ private fun PageRotateHandle(
                 },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_dt_refresh),
-            contentDescription = uiString(R.string.page_rotate),
-            modifier = Modifier.size(PAGE_HANDLE_SIZE * 0.55f),
-            tint = Color.White,
+        // Drawn the handle's whole size: the glyph itself puts the arc round the corner.
+        PageHandleGlyph(
+            painter = painterResource(R.drawable.ic_dt_turn),
+            description = uiString(R.string.page_rotate),
+            size = PAGE_HANDLE_SIZE,
+        )
+    }
+}
+
+/**
+ * The grip just off the middle of a selected text block's right edge: drag it sideways to make the block wider
+ * or narrower; its height follows the writing. [onResize] gets each step as a fraction of the
+ * page's width, with how wide the block is laid out ([blockSize]) as a fraction of it too — what a
+ * block fitting its writing starts from — and the page's width over its height; [onEnd] runs as it
+ * is let go.
+ *
+ * The handle sits inside the block, which is turned — so the drag arrives in the block's own frame,
+ * where across is along its lines: just what its width wants, with no turning back.
+ */
+@Composable
+private fun PageWidthHandle(
+    blockSize: IntSize,
+    onStart: () -> Unit,
+    onEnd: () -> Unit,
+    onResize: (dw: Float, shownWidth: Float, pageAspect: Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnEnd by rememberUpdatedState(onEnd)
+    val pageSize = LocalPageSize.current
+    val currentPageSize by rememberUpdatedState(pageSize)
+    val currentBlockSize by rememberUpdatedState(blockSize)
+    val currentOnResize by rememberUpdatedState(onResize)
+    Box(
+        modifier =
+            modifier
+                .offsetXY(x = PAGE_HANDLE_SIZE / 2 + PAGE_WIDTH_OUTSET)
+                .size(PAGE_HANDLE_SIZE)
+                .clip(CircleShape)
+                .handleHoverGroup(PageHandleHover.width)
+                .spatialHoverEffect()
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { currentOnStart() },
+                        onDragEnd = { currentOnEnd() },
+                        onDragCancel = { currentOnEnd() },
+                    ) { change, drag ->
+                        change.consume()
+                        val page = currentPageSize
+                        if (page.width > 0 && page.height > 0) {
+                            currentOnResize(
+                                drag.x / page.width,
+                                currentBlockSize.width.toFloat() / page.width,
+                                page.width.toFloat() / page.height,
+                            )
+                        }
+                    }
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        PageHandleGlyph(
+            painter = painterResource(R.drawable.ic_dt_width),
+            description = uiString(R.string.page_width),
+            size = PAGE_HANDLE_GLYPH_SIZE,
         )
     }
 }
@@ -2026,25 +2499,42 @@ internal const val PEN_DROP = 1.25f
 internal const val PEN_LIFT = 0.8f
 
 /*
+ * How far a stroke can ink, for the layer it is drawn on (see `StrokeLayer`): its line is never
+ * wider, either side of a point, than [INK_REACH_LOAD] times half its width — the pen's drop where it
+ * touched down, the widest any medium loads — and the ink feathers out [INK_FEATHER_REACH] times its
+ * look's spread past the line: the furthest `INK_ON_PAPER` (PaperShaders.kt) samples, `0.45 + 0.9`
+ * of it. Change one with the other. [INK_LAYER_SLACK_PX] more, for the edge's antialiasing.
+ */
+internal const val INK_REACH_LOAD = PEN_SLOW_LOAD * PEN_DROP
+internal const val INK_FEATHER_REACH = 1.35f
+internal const val INK_LAYER_SLACK_PX = 3f
+
+/*
  * The other media (see [Medium]): how wide each draws against its nib, how much of the paper shows
  * through it, and how it sits in the paper. A pencil is fine and dry — graphite pitted all over by
  * the tooth; a watercolour brush is broad and wet, feathering far and drying darker at its edge; a
  * marker is broad and flat, its colour the ink's as picked — never pooled darker or pitted, which
  * greys it — and only a little clear, so the paper shows faintly through and writing over it reads.
  *
- * The pencil's and the watercolour's opacity is the whole layer's, put on after [inkOnPaper] — which
- * reads a line as solid ink. The pencil's layer is a run of strokes, so where two cross they read as
+ * The pencil's and the watercolour's opacity is their run's, put on round the run as it is drawn
+ * (see `inMediumLayer`). The pencil's layer is a run of strokes, so where two cross they read as
  * one; each watercolour stroke is a layer of its own (see [Medium.strokeLayers]), so a wash over a
- * wash shows both, as it did while it was painted. The marker's is each stroke's own, put on
- * before (see [Medium.overlaps]), so its strokes show through one another where they cross; the
+ * wash shows both, as it does while it is painted. The marker's is each stroke's own (see
+ * [Medium.overlaps]), so its strokes show through one another where they cross. Either way the
  * shader is told how clear a line is (its `level`), or it would read the clear line as solid ink.
  */
 internal const val PENCIL_WIDTH_SCALE = 0.6f
 internal const val PENCIL_OPACITY = 0.75f
 internal val PENCIL_INK_LOOK = InkLook(spread = 0.15f, rough = 0.9f, pool = 0f, grain = 1f)
 internal const val WATERCOLOUR_WIDTH_SCALE = 2.5f
-internal const val WATERCOLOUR_OPACITY = 0.45f
-internal val WATERCOLOUR_INK_LOOK = InkLook(spread = 2.2f, rough = 0.9f, pool = 0.7f, grain = 0.5f)
+internal const val WATERCOLOUR_OPACITY = 0.32f
+internal val WATERCOLOUR_INK_LOOK = InkLook(spread = 2.2f, rough = 0.9f, pool = 0.45f, grain = 0.5f)
+
+/**
+ * The watercolour's pigment is the ink picked pushed this much further from grey, at the same
+ * lightness: so clear, it lets the paper through, and the colour would read washed out.
+ */
+internal const val WATERCOLOUR_SATURATION = 1.3f
 internal const val MARKER_WIDTH_SCALE = 3f
 internal const val MARKER_OPACITY = 0.8f
 internal val MARKER_INK_LOOK = InkLook(spread = 0.2f, rough = 0.2f, pool = 0f, grain = 0.05f)
@@ -2062,13 +2552,21 @@ internal const val CALLIGRAPHY_HAIRLINE = 0.18f
 /*
  * Turning to another day or tab (see PageTransition.kt): the page soaks away over
  * [PAGE_SOAK_MILLIS] while the next is written in over [PAGE_WRITE_MILLIS], starting
- * [PAGE_WRITE_DELAY_MILLIS] in. The right page follows the left by [PAGE_RIGHT_LAG_MILLIS], as if
- * read.
+ * [PAGE_WRITE_DELAY_MILLIS] in, through the same blotches in the same order — close on the soak's
+ * heels but never ahead of it, so the new ink only comes where the old has gone. The right page
+ * follows the left by [PAGE_RIGHT_LAG_MILLIS] (none: the spread turns as one).
  */
-internal const val PAGE_SOAK_MILLIS = 340
-internal const val PAGE_WRITE_MILLIS = 700
-internal const val PAGE_WRITE_DELAY_MILLIS = 120
-internal const val PAGE_RIGHT_LAG_MILLIS = 120
+internal const val PAGE_SOAK_MILLIS = 800
+internal const val PAGE_WRITE_MILLIS = 1100
+internal const val PAGE_WRITE_DELAY_MILLIS = 150
+internal const val PAGE_RIGHT_LAG_MILLIS = 0
+
+/**
+ * How the page turn runs: the page going soaks away at an even pace from the first moment
+ * ([PAGE_SOAK_EASING]); the next is written in fast and settles ([PAGE_WRITE_EASING]).
+ */
+internal val PAGE_WRITE_EASING: Easing = FastOutSlowInEasing
+internal val PAGE_SOAK_EASING: Easing = LinearEasing
 
 /**
  * The ink drawn on a page: every stroke on the spread, shifted by this page's [spreadOffset] and
@@ -2081,6 +2579,10 @@ internal const val PAGE_RIGHT_LAG_MILLIS = 120
  * A pen put down and lifted without moving is a tap: drawing, it is offered to [onTap] first, as
  * fractions of this page, and if that takes it — it landed on a text block or a sticker — no dot is
  * drawn.
+ *
+ * **A stroke crosses the spine.** The ink is held to the spread, not to this page, so a stroke drawn
+ * on one page runs on onto the other — and while it is drawn, it is in [live], in spread
+ * coordinates, which both pages draw: the facing page shows it coming over as it is drawn.
  *
  * The gesture is the kanban's drawing pad's: it inks from the moment the pen is down (no touch
  * slop eating the start), takes every move the system batched into an event, smooths the ray's
@@ -2119,8 +2621,11 @@ internal fun PageInkLayer(
     gazeGain: Float = 1f,
     pinching: () -> Boolean = { false },
     penMedium: Medium = Medium.Pen,
+    live: SnapshotStateList<Offset> = remember { mutableStateListOf() },
 ) {
-    val current = remember { mutableStateListOf<Offset>() }
+    // [live] is in spread coordinates; the pen works in this page's.
+    fun onThisPage(at: Offset) = Offset(at.x - spreadOffset, at.y)
+    fun onSpread(at: Offset) = Offset(at.x + spreadOffset, at.y)
     val currentOnStroke by rememberUpdatedState(onStroke)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnEraseStart by rememberUpdatedState(onEraseStart)
@@ -2157,10 +2662,12 @@ internal fun PageInkLayer(
             drawing ->
                 Modifier.pointerInput("draw") {
                     // The ray is not held to the page — the pointer stays this page's past its edge
-                    // — only where the ink lands is ([onPage]). Held before it was scaled, a pen
-                    // going half the ray's way could never get further than half way to the edge.
+                    // — only where the ink lands is ([onPage]): on the spread, so it runs on over
+                    // the spine onto the facing page. Held before it is scaled, a pen going half
+                    // the ray's way could never get further than half way to the edge.
                     fun fraction(at: Offset) = Offset(at.x / size.width, at.y / size.height)
-                    fun onPage(at: Offset) = Offset(at.x.coerceIn(0f, 1f), at.y.coerceIn(0f, 1f))
+                    fun onPage(at: Offset) =
+                        Offset(at.x.coerceIn(-spreadOffset, INK_SPREAD_WIDTH - spreadOffset), at.y.coerceIn(0f, 1f))
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         kind.value = null
@@ -2169,21 +2676,21 @@ internal fun PageInkLayer(
                         // the start once the system says it is a gaze-pinch and its gain changes.
                         val samples = mutableListOf<Offset>()
                         val sampleTimes = mutableListOf<Long>()
-                        // When each kept point was sampled, alongside [current], for the trim.
+                        // When each kept point was sampled, alongside [live], for the trim.
                         val times = mutableListOf<Long>()
                         // The pen: where the ink is, which trails the ray — see INK_SMOOTHING.
                         var pen = start
                         var laidWith = 1f
-                        current.clear()
-                        current.add(pen)
+                        live.clear()
+                        live.add(onSpread(pen))
                         times.add(down.uptimeMillis)
                         var upTime = down.uptimeMillis
 
                         // The ray at [at], its way from the start scaled by [gain], held to the page.
                         fun lay(at: Offset, time: Long, gain: Float) {
                             pen += (onPage(start + (at - start) * gain) - pen) * INK_SMOOTHING
-                            if ((pen - current.last()).getDistance() >= INK_MIN_STEP) {
-                                current.add(pen)
+                            if ((pen - onThisPage(live.last())).getDistance() >= INK_MIN_STEP) {
+                                live.add(onSpread(pen))
                                 times.add(time)
                             }
                         }
@@ -2198,8 +2705,8 @@ internal fun PageInkLayer(
                             }
                             laidWith = gain
                             pen = start
-                            current.clear()
-                            current.add(start)
+                            live.clear()
+                            live.add(onSpread(start))
                             times.clear()
                             times.add(down.uptimeMillis)
                             samples.indices.forEach { lay(samples[it], sampleTimes[it], gain) }
@@ -2230,9 +2737,9 @@ internal fun PageInkLayer(
                                 strayed <= INK_TAP_SLOP && upTime - down.uptimeMillis <= INK_TAP_MILLIS
                             val tapped = !taken && tap && currentOnTap(start)
                             val stroke =
-                                trimHooks(current.toList(), times, down.uptimeMillis, upTime)
+                                trimHooks(live.map(::onThisPage), times, down.uptimeMillis, upTime)
                             if (stroke.isNotEmpty() && !taken && !tapped) currentOnStroke(stroke)
-                            current.clear()
+                            live.clear()
                         }
                     }
                 }
@@ -2246,11 +2753,7 @@ internal fun PageInkLayer(
         // A layer — a pass of the ink shader — for each run of one medium, so a page drawn in one
         // medium is one layer, and each change of medium adds one.
         strokes.filter { it.id !in drying }.inMediumRuns().forEach { run ->
-            key("dry", run.first().id) {
-                Canvas(modifier = Modifier.fillMaxSize().inMedium(run.first().medium)) {
-                    run.forEach { drawStroke(it, spreadOffset) }
-                }
-            }
+            key("dry", run.first().id) { StrokeLayer(run, spreadOffset) }
         }
         drying.forEach { id ->
             key("drying", id) {
@@ -2265,12 +2768,17 @@ internal fun PageInkLayer(
             }
         }
         Canvas(modifier = Modifier.fillMaxSize().inMedium(penMedium, wet = { 1f })) {
-            if (current.isNotEmpty()) {
-                inStrokeLayer(penMedium) { drawPenLine(current.toList(), penColor, penWidth, penMedium) }
+            if (live.isNotEmpty()) {
+                inMediumLayer(penMedium) {
+                    inStrokeLayer(penMedium) { drawPenLine(live.map(::onThisPage), penColor, penWidth, penMedium) }
+                }
             }
         }
     }
 }
+
+/** The open spread is two pages wide, in page fractions: how far a stroke may run. */
+private const val INK_SPREAD_WIDTH = 2f
 
 /** What the gesture under way on a [PageInkLayer] is drawn with, once the system has said; null before. */
 private class GestureKind {
@@ -2295,12 +2803,13 @@ private fun Modifier.gestureKind(context: Context, kind: GestureKind): Modifier 
 /**
  * One stroke on this page, shifted by its [spreadOffset], as the pen laid it down — solid, unless
  * its medium [Medium.overlaps]: then at its medium's opacity (see [inStrokeLayer]). Otherwise the
- * opacity is the layer's to put on (see [inMedium]).
+ * opacity is put on round the run it is drawn in (see [inMediumLayer]). [page] is the page's size, which a layer
+ * holding only a piece of it (see [StrokeLayer]) is not.
  */
-internal fun DrawScope.drawStroke(stroke: InkStroke, spreadOffset: Float) {
+internal fun DrawScope.drawStroke(stroke: InkStroke, spreadOffset: Float, page: Size = size) {
     val points = stroke.points.map { Offset(it.x - spreadOffset, it.y) }
-    inStrokeLayer(stroke.medium) {
-        drawPenLine(points, stroke.ink.color, stroke.widthFraction, stroke.medium)
+    inStrokeLayer(stroke.medium, page) {
+        drawPenLine(points, stroke.ink.color, stroke.widthFraction, stroke.medium, page)
     }
 }
 
@@ -2309,26 +2818,135 @@ internal fun DrawScope.drawStroke(stroke: InkStroke, spreadOffset: Float) {
  * layer of its own, put down at the medium's opacity. So the stroke is no darker where its own
  * pieces overlap, and shows through the strokes before it where it crosses them.
  */
-private fun DrawScope.inStrokeLayer(medium: Medium, draw: DrawScope.() -> Unit) {
+private fun DrawScope.inStrokeLayer(medium: Medium, page: Size = size, draw: DrawScope.() -> Unit) {
     if (!medium.overlaps || medium.opacity >= 1f) return draw()
-    // Past the area on every side, for a stroke crossing onto the facing page: a rectangle, never
+    // Past the page on every side, for a stroke crossing onto the facing page: a rectangle, never
     // a clip Skia has to turn into a region when it writes a PDF (see DiaryExport.kt).
-    val bounds = Rect(-size.width, -size.height, size.width * 3, size.height * 2)
+    val bounds = Rect(-page.width, -page.height, page.width * 3, page.height * 2)
     drawContext.canvas.saveLayer(bounds, Paint().apply { alpha = medium.opacity })
     draw()
     drawContext.canvas.restore()
 }
 
 /**
- * Draws this layer as ink of [medium] in the paper (see [inkOnPaper]), and as much of the paper
- * showing through it as the medium lets — put on after the ink, so a line is only ever as clear as
- * its medium, wherever its pieces overlap. A medium that [Medium.overlaps] has each stroke put
- * down at its opacity already (see [inStrokeLayer]), so the layer is left as it is.
+ * Draws [draw] — a run of strokes of one [medium], or one stroke — solid on a layer of its own,
+ * put down at the medium's opacity, for a medium the paper shows through whose strokes do not
+ * [Medium.overlaps]: so where they cross they read as one, and a line is only ever as clear as its
+ * medium. Any other medium is drawn as it is ([inStrokeLayer] sees to one that overlaps). The PDF
+ * lays its runs the same way (see DiaryExport.kt).
+ *
+ * **Why on the canvas, not as the layer's alpha.** The picture taken of a page as it turns away
+ * (see PageTransition.kt) holds what is drawn, not the layers' effects: with the opacity a
+ * `graphicsLayer` alpha over the ink's layer, the picture would lose the strokes — watercolour and
+ * pencil would go at once, while the rest soaks away.
+ */
+private fun DrawScope.inMediumLayer(medium: Medium, page: Size = size, draw: DrawScope.() -> Unit) {
+    if (medium.overlaps || medium.opacity >= 1f) return draw()
+    val bounds = Rect(-page.width, -page.height, page.width * 3, page.height * 2)
+    drawContext.canvas.saveLayer(bounds, Paint().apply { alpha = medium.opacity })
+    draw()
+    drawContext.canvas.restore()
+}
+
+/**
+ * Draws this layer as ink of [medium] in the paper (see [inkOnPaper]). What it draws is already as
+ * clear as the medium ([inMediumLayer], [inStrokeLayer]), so the ink is told how clear a line is
+ * (its `level`) and keeps to it.
  */
 @Composable
-private fun Modifier.inMedium(medium: Medium, wet: () -> Float = { 0f }): Modifier =
-    if (medium.overlaps) inkOnPaper(medium.look, wet, level = medium.opacity)
-    else (if (medium.opacity < 1f) alpha(medium.opacity) else this).inkOnPaper(medium.look, wet)
+private fun Modifier.inMedium(
+    medium: Medium,
+    wet: () -> Float = { 0f },
+    origin: () -> Offset = { Offset.Zero },
+): Modifier = inkOnPaper(medium.look, wet, level = medium.opacity, origin = origin)
+
+/**
+ * [strokes], all of one medium, shifted by [spreadOffset], as ink in the paper (see [inMedium]) — on
+ * a layer only as big as what they can ink on this page, or on none if that is nothing.
+ *
+ * **Why not the whole page.** A layer with an effect is drawn off-screen, as big as it is, and the
+ * ink's effect is worked out over every pixel of it. Each watercolour stroke is a layer of its own
+ * ([Medium.strokeLayers]), and every stroke is drawn on both pages, so as page-sized layers twenty
+ * washes would be forty page-sized buffers, each run through the shader over blank paper. Held to what each stroke reaches, a wash costs its own size, and nothing on the
+ * page it does not reach.
+ *
+ * The layer is worked out as it is laid out, so it is right from its very first frame — a page
+ * turning away is composed afresh and must draw its ink at once (see PageTransition.kt). The paper's
+ * fibre is told where the layer sits on the page ([inkOnPaper]'s origin), so the ink looks exactly
+ * as it would on a page-sized layer.
+ */
+@Composable
+private fun StrokeLayer(strokes: List<InkStroke>, spreadOffset: Float, wet: () -> Float = { 0f }) {
+    val medium = strokes.first().medium
+    // Where the layer is, and the page it is on: set as it is laid out, read as it is drawn.
+    val laid = remember { mutableStateOf<LaidStrokes?>(null) }
+    Spacer(
+        modifier =
+            Modifier.layout { measurable, constraints ->
+                    val page = IntSize(constraints.maxWidth, constraints.maxHeight)
+                    val margin = medium.look.spread * INK_FEATHER_REACH * density + INK_LAYER_SLACK_PX
+                    val area = strokes.areaOnPage(spreadOffset, page, margin)
+                    laid.value = area?.let { LaidStrokes(it, page) }
+                    val placeable =
+                        measurable.measure(Constraints.fixed(area?.width ?: 0, area?.height ?: 0))
+                    layout(page.width, page.height) { placeable.place(area?.left ?: 0, area?.top ?: 0) }
+                }
+                .inMedium(medium, wet, origin = { laid.value?.area?.topLeft?.toOffset() ?: Offset.Zero })
+                .drawBehind {
+                    val (area, page) = laid.value ?: return@drawBehind
+                    translate(-area.left.toFloat(), -area.top.toFloat()) {
+                        val pageSize = Size(page.width.toFloat(), page.height.toFloat())
+                        inMediumLayer(medium, pageSize) { strokes.forEach { drawStroke(it, spreadOffset, pageSize) } }
+                    }
+                }
+    )
+}
+
+/** Where a [StrokeLayer] lies — [area], in pixels of its [page] — once it is laid out. */
+private data class LaidStrokes(val area: IntRect, val page: IntSize)
+
+/**
+ * The pixels of a [page] that these strokes, shifted by [spreadOffset], can ink: each point as far
+ * out as its line is ever wide there ([INK_REACH_LOAD]), the bends of the spline between points
+ * (see [drawPenLine]: a curve never leaves the hull of its points and its control points), and
+ * [margin] more for the ink to feather into the paper — held to the page. Null if that is nothing:
+ * the strokes are all on the facing page.
+ */
+private fun List<InkStroke>.areaOnPage(spreadOffset: Float, page: IntSize, margin: Float): IntRect? {
+    val w = page.width.toFloat()
+    val h = page.height.toFloat()
+    if (w <= 0f || h <= 0f) return null
+    var left = Float.POSITIVE_INFINITY
+    var top = Float.POSITIVE_INFINITY
+    var right = Float.NEGATIVE_INFINITY
+    var bottom = Float.NEGATIVE_INFINITY
+    forEach { stroke ->
+        val reach = w * stroke.widthFraction / 2 * INK_REACH_LOAD + margin
+        fun take(at: Offset) {
+            left = minOf(left, at.x - reach)
+            top = minOf(top, at.y - reach)
+            right = maxOf(right, at.x + reach)
+            bottom = maxOf(bottom, at.y + reach)
+        }
+        val px = stroke.points.map { Offset((it.x - spreadOffset) * w, it.y * h) }
+        px.forEachIndexed { i, start ->
+            take(start)
+            if (i < px.lastIndex) {
+                val end = px[i + 1]
+                take(start + (end - px[maxOf(i - 1, 0)]) / 6f)
+                take(end - (px[minOf(i + 2, px.lastIndex)] - start) / 6f)
+            }
+        }
+    }
+    val area =
+        IntRect(
+            left = floor(left).toInt().coerceAtLeast(0),
+            top = floor(top).toInt().coerceAtLeast(0),
+            right = ceil(right).toInt().coerceAtMost(page.width),
+            bottom = ceil(bottom).toInt().coerceAtMost(page.height),
+        )
+    return area.takeIf { it.width > 0 && it.height > 0 }
+}
 
 /** A stroke just laid down, on its own layer while it dries; [onDried] once it has. */
 @Composable
@@ -2341,9 +2959,7 @@ private fun DryingStroke(stroke: InkStroke, spreadOffset: Float, onDried: () -> 
         }
         currentOnDried()
     }
-    Canvas(modifier = Modifier.fillMaxSize().inMedium(stroke.medium, wet = { wet.floatValue })) {
-        drawStroke(stroke, spreadOffset)
-    }
+    StrokeLayer(listOf(stroke), spreadOffset, wet = { wet.floatValue })
 }
 
 /** A stroke just rubbed out, soaking away into the paper; [onGone] once nothing is left of it. */
@@ -2363,7 +2979,7 @@ private fun SoakingStroke(stroke: InkStroke, spreadOffset: Float, onGone: () -> 
                 .inkReveal(progress = { soaked.floatValue }, soak = true, seed = stroke.id * 7.31f)
                 .inMedium(stroke.medium)
     ) {
-        drawStroke(stroke, spreadOffset)
+        inMediumLayer(stroke.medium) { drawStroke(stroke, spreadOffset) }
     }
 }
 
@@ -2383,15 +2999,28 @@ private fun SoakingStroke(stroke: InkStroke, spreadOffset: Float, onGone: () -> 
  * Drawn as a run of short round-capped segments, each as wide as the load where it is. The inks are
  * opaque, so where the caps overlap nothing shows.
  */
+/**
+ * [color] as this medium lays it: pushed [Medium.saturation] times as far from the grey of its own
+ * lightness, so it is more vivid but no darker.
+ */
+private fun Medium.pigment(color: Color): Color {
+    if (saturation == 1f) return color
+    val grey = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+    fun pushed(channel: Float) = (grey + (channel - grey) * saturation).coerceIn(0f, 1f)
+    return Color(pushed(color.red), pushed(color.green), pushed(color.blue), color.alpha)
+}
+
 private fun DrawScope.drawPenLine(
     points: List<Offset>,
     color: Color,
     widthFraction: Float,
     medium: Medium = Medium.Pen,
+    page: Size = size,
 ) {
     if (points.isEmpty()) return
-    val half = size.width * widthFraction / 2
-    val px = points.map { Offset(it.x * size.width, it.y * size.height) }
+    val color = medium.pigment(color)
+    val half = page.width * widthFraction / 2
+    val px = points.map { Offset(it.x * page.width, it.y * page.height) }
     val load =
         when (medium.load) {
             MediumLoad.Speed -> penLoad(points)
@@ -2536,15 +3165,30 @@ private fun trimHooks(
 
 /**
  * The sticker in the hand while it is dragged from the sheet to the diary: a pale, colourless ghost
- * of it, a placeholder for where the real one will be stuck. Fills the carried entity's panel.
+ * of it, a placeholder for where the real one will be stuck. As wide as [modifier] lets it be, and
+ * square: the carried entity's panel off the book, the spot it would land on over a page.
  */
 @Composable
-internal fun StickerGhost(art: Painter, name: String, rotation: Float = 0f) {
+internal fun StickerGhost(
+    art: Painter,
+    name: String,
+    rotation: Float = 0f,
+    scale: Float = 1f,
+    modifier: Modifier = Modifier,
+) {
     Image(
         painter = art,
         contentDescription = name,
         modifier =
-            Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation }.alpha(STICKER_GHOST_ALPHA),
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    rotationZ = rotation
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .alpha(STICKER_GHOST_ALPHA),
         colorFilter = STICKER_GHOST_FILTER,
     )
 }
@@ -2650,22 +3294,46 @@ internal const val TOGGLE_LINE_ALPHA = 0.75f
 internal val TOGGLE_ON_WASH = Color(0xFFB8955A).copy(alpha = 0.35f)
 
 /**
- * One page of the Settings spread. Children are laid out on the paper's lines with [onRule] and
- * [inBand], inside the page's side margins — [outer] = true, the right page, keeps further from the
- * spine, by [OUTER_PAGE_SPINE_MARGIN].
+ * [side]'s page of the book's own print — Settings, Week, Month. Children are laid out on the
+ * paper's lines with [onRule] and [inBand], inside the page's side margins — the right page keeps
+ * further from the spine, by [OUTER_PAGE_SPINE_MARGIN] — and inside the page's flat panel
+ * ([flatStretch]), clear of its seam by [SEAM_CLEARANCE]: a control or a calendar day across a
+ * seam would light up cut in two when looked at. That leaves both pages near enough as wide for
+ * the calendar's columns and the Week cards to match across the spread.
  */
 @Composable
-internal fun SettingsPage(outer: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+internal fun SettingsPage(side: PageSide, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier =
             Modifier.fillMaxSize()
-                .padding(
-                    start = SETTINGS_PAGE_PADDING + if (outer) OUTER_PAGE_SPINE_MARGIN else 0.dp,
+                .insideFlatPanel(
+                    flat = flatStretch(side),
+                    start = SETTINGS_PAGE_PADDING + if (side == PageSide.Right) OUTER_PAGE_SPINE_MARGIN else 0.dp,
                     end = SETTINGS_PAGE_PADDING,
                 ),
         content = content,
     )
 }
+
+/** How far anything on a [SettingsPage] keeps from the seam its flat panel ends at. */
+internal val SEAM_CLEARANCE = 8.dp
+
+/**
+ * Lays this out [start] and [end] in from the page's edges, and further in where that would still
+ * reach past the [flat] stretch of the page (fractions of its width) — the page being the whole
+ * width this is given.
+ */
+private fun Modifier.insideFlatPanel(flat: ClosedFloatingPointRange<Float>, start: Dp, end: Dp): Modifier =
+    layout { measurable, constraints ->
+        val width = constraints.maxWidth
+        val clearance = SEAM_CLEARANCE.roundToPx()
+        val left = maxOf(start.roundToPx(), if (flat.start > 0f) (flat.start * width).roundToInt() + clearance else 0)
+        val right =
+            maxOf(end.roundToPx(), if (flat.endInclusive < 1f) ((1f - flat.endInclusive) * width).roundToInt() + clearance else 0)
+        val inner = (width - left - right).coerceAtLeast(0)
+        val placeable = measurable.measure(Constraints.fixed(inner, constraints.maxHeight))
+        layout(width, constraints.maxHeight) { placeable.place(left, 0) }
+    }
 
 /**
  * A page the book prints whole — Settings, Week, Month: sitting in the paper like everything it
@@ -2729,7 +3397,8 @@ internal fun SettingsHeading(text: String, fontSize: TextUnit = SETTINGS_HEADING
  * The same title, at [PAGE_DATE_SIZE] in [PageFontFamily], over a journal page — the day's date — inside the Settings
  * page's margins, between pen-drawn arrows to the day before ([onPrevious]) and after ([onNext]).
  * Only the arrows take taps; the rest goes through to the paper. The arrows make [sound]: a page
- * turning, for another day.
+ * turning, for another day. A day of more than one sheet has its [sheet] after the date — "P.
+ * 1/2" — smaller than the date, and lighter, as the prompt is.
  */
 @Composable
 internal fun PageHeading(
@@ -2737,6 +3406,7 @@ internal fun PageHeading(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     sound: Sfx? = Sfx.PageTurn,
+    sheet: String? = null,
 ) {
     val ink = LocalPageInk.current
     Box(
@@ -2753,8 +3423,73 @@ internal fun PageHeading(
                 text = text,
                 style = TextStyle(fontFamily = PageFontFamily, fontSize = PAGE_DATE_SIZE),
                 color = ink,
+                modifier = Modifier.alignByBaseline(),
             )
+            sheet?.let {
+                Text(
+                    text = it,
+                    style = TextStyle(fontFamily = PageFontFamily, fontSize = PAGE_SHEET_SIZE),
+                    color = ink.copy(alpha = PAGE_PROMPT_ALPHA),
+                    maxLines = 1,
+                    modifier = Modifier.alignByBaseline().padding(start = PAGE_SHEET_GAP),
+                )
+            }
             PageArrow(painterResource(R.drawable.ic_dt_arrow_forward), uiString(R.string.page_next), onNext, sound)
+        }
+    }
+}
+
+/** The date's sheet — "P. 1/2" — on the Today page's heading: its size, and its gap from the date. */
+internal val PAGE_SHEET_SIZE = 26.sp
+internal val PAGE_SHEET_GAP = 10.dp
+
+/**
+ * The ring the "+" that gives a day another sheet is drawn in, the line it is drawn with, and how
+ * far in from the page's outer edge it takes taps — out in the margin, as the date's back arrow is.
+ */
+internal val PAGE_ADD_SHEET_SIZE = 40.dp
+internal val PAGE_ADD_SHEET_LINE = 1.5.dp
+internal val PAGE_ADD_SHEET_END = 16.dp
+
+/** How much of the page's ink the "+" and its ring are drawn in: a light mark in the margin. */
+internal const val PAGE_ADD_SHEET_ALPHA = 0.5f
+
+/**
+ * A pen-drawn "+" in a ring, at the foot of a journal's right page, under its last ruled line and
+ * out in its outer margin — where a page number would be: it gives the day another sheet ([onClick]),
+ * and makes [sound], a page turning, for the book turns to it. Fires on press, like the date's
+ * arrows; the rest of the page goes through to the paper.
+ */
+@Composable
+internal fun PageAddSheet(onClick: () -> Unit, sound: Sfx? = Sfx.PageTurn) {
+    val ink = LocalPageInk.current.copy(alpha = PAGE_ADD_SHEET_ALPHA)
+    val label = uiString(R.string.page_add_sheet)
+    Box(modifier = Modifier.fillMaxSize().padding(end = PAGE_ADD_SHEET_END)) {
+        Row(
+            modifier = Modifier.inBand(RULE_COUNT - 1).fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(PAGE_ARROW_HIT_SIZE)
+                        .clip(CircleShape)
+                        .tappableOnPress(onClick, role = Role.Button, sound = sound)
+                        .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(PAGE_ADD_SHEET_SIZE).border(PAGE_ADD_SHEET_LINE, ink, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dt_add),
+                        contentDescription = null,
+                        modifier = Modifier.size(PAGE_ARROW_SIZE),
+                        tint = ink,
+                    )
+                }
+            }
         }
     }
 }
@@ -2912,6 +3647,8 @@ private fun Modifier.tappableOnPress(
 
 internal val PAPER_BUTTON_LINE = 1.5.dp
 internal val PAPER_BUTTON_TEXT_SIZE = 27.sp
+/** As small as a button's words get to stay on one line — "Saved to Downloads" in the PDF's. */
+internal val PAPER_BUTTON_MIN_TEXT_SIZE = 16.sp
 internal val PAPER_BUTTON_HIT_HEIGHT = 48.dp
 internal val PAPER_BUTTON_PADDING = 18.dp
 internal val PAPER_ACTION_GAP = 16.dp
@@ -2919,7 +3656,8 @@ internal val PAPER_ACTION_GAP = 16.dp
 /**
  * A button drawn on the paper: its words in a pill outlined in ink, or — [emphasized], for the one
  * that does the deed — the pill filled with ink and the words in paper. Fires on press, like the
- * other controls on the pages; [sound] is null for a button whose action makes its own.
+ * other controls on the pages; [sound] is null for a button whose action makes its own. Words too long
+ * for the room it has are written smaller, never on two lines.
  */
 @Composable
 internal fun PaperButton(
@@ -2940,6 +3678,13 @@ internal fun PaperButton(
             text = text,
             style = TextStyle(fontFamily = PageFontFamily, fontSize = PAPER_BUTTON_TEXT_SIZE),
             color = if (emphasized) CALENDAR_TODAY_FILL else ink,
+            maxLines = 1,
+            autoSize =
+                TextAutoSize.StepBased(
+                    minFontSize = PAPER_BUTTON_MIN_TEXT_SIZE,
+                    maxFontSize = PAPER_BUTTON_TEXT_SIZE,
+                    stepSize = 1.sp,
+                ),
             modifier =
                 Modifier.clip(CircleShape)
                     .then(
@@ -3243,6 +3988,13 @@ internal val CALENDAR_DAY_SIZE = 27.sp
 internal val CALENDAR_WEEKDAY_SIZE = 26.sp
 internal val CALENDAR_STICKER_SIZE = 52.dp
 
+/**
+ * Sticker art is drawn large enough for the biggest sticker on the paper; a tile on the Stickers
+ * panel or a day on the Week and Month pages shows it at a fraction of that, so it is decoded at
+ * 1/this of its size.
+ */
+internal const val STICKER_THUMBNAIL_SAMPLE = 2
+
 /** A sticker on the Month or Week page is stuck down at a slant, up to this either way. */
 internal const val STICKER_TILT_DEGREES = 30f
 
@@ -3443,7 +4195,7 @@ private fun CalendarCell(day: CalendarDay, onDay: (LocalDate) -> Unit) {
             if (day.sticker != null) {
                 // Full colour: a tint would flatten the art to a silhouette.
                 Image(
-                    painter = painterResource(day.sticker),
+                    painter = uiImage(day.sticker, STICKER_THUMBNAIL_SAMPLE),
                     contentDescription = null,
                     modifier =
                         Modifier.align(Alignment.BottomEnd)
@@ -3466,9 +4218,20 @@ private fun CalendarCell(day: CalendarDay, onDay: (LocalDate) -> Unit) {
 private fun Modifier.inkHoverGroup(): Modifier =
     this.spatialHoverEffectGroup().spatialHoverEffect { alpha(1f) }
 
-/** The heavier line [inkHoverGroup] shows, drawn by [draw] over the whole cell. */
+/**
+ * The heavier line [inkHoverGroup] shows, drawn by [line] over the whole cell — into a node of its
+ * own, so a picture of the page can leave it out ([withoutInkHover]).
+ */
 @Composable
-private fun BoxScope.InkHover(draw: DrawScope.() -> Unit) {
+private fun BoxScope.InkHover(line: DrawScope.() -> Unit) {
+    val node = remember { RenderNode("InkHover") }
+    DisposableEffect(node) {
+        inkHoverNodes += node
+        onDispose {
+            inkHoverNodes -= node
+            node.discardDisplayList()
+        }
+    }
     Box(
         modifier =
             Modifier.matchParentSize()
@@ -3477,8 +4240,43 @@ private fun BoxScope.InkHover(draw: DrawScope.() -> Unit) {
                         alpha(if (it.isActive) 1f else 0f)
                     }
                 }
-                .drawBehind(draw)
+                .drawBehind {
+                    val width = size.width.toInt()
+                    val height = size.height.toInt()
+                    if (width <= 0 || height <= 0) return@drawBehind
+                    node.setPosition(0, 0, width, height)
+                    val canvas = node.beginRecording(width, height)
+                    try {
+                        // A scope of its own, with the density as a value: this one's, swapped into
+                        // its own drawing, would read its density from itself, round and round.
+                        CanvasDrawScope().draw(Density(density, fontScale), layoutDirection, DrawCanvas(canvas), size) {
+                            line()
+                        }
+                    } finally {
+                        node.endRecording()
+                    }
+                    drawIntoCanvas { it.nativeCanvas.drawRenderNode(node) }
+                }
     )
+}
+
+/** Every [InkHover] line composed, on any page. Main thread only. */
+private val inkHoverNodes = mutableSetOf<RenderNode>()
+
+/**
+ * Runs [block] — taking a picture of a page — with every [InkHover] line left out. On screen the
+ * system shows each line only while its day is looked at, but it does not do so in a picture, where
+ * every line would show at once: the page going (PageTransition) would come up with all its days outlined.
+ * Each line is hidden as a property of its node, read when the picture is drawn, and shown again
+ * before the next frame, so the screen never sees it change. Main thread only.
+ */
+internal fun <T> withoutInkHover(block: () -> T): T {
+    inkHoverNodes.forEach { it.setAlpha(0f) }
+    try {
+        return block()
+    } finally {
+        inkHoverNodes.forEach { it.setAlpha(1f) }
+    }
 }
 
 private fun DrawScope.inkHoverStroke() =
@@ -3759,7 +4557,7 @@ private fun WeekCard(day: WeekDay, onDay: (LocalDate) -> Unit) {
             if (day.sticker != null) {
                 // Full colour: a tint would flatten the art to a silhouette.
                 Image(
-                    painter = painterResource(day.sticker),
+                    painter = uiImage(day.sticker, STICKER_THUMBNAIL_SAMPLE),
                     contentDescription = null,
                     modifier =
                         Modifier.align(Alignment.TopEnd)

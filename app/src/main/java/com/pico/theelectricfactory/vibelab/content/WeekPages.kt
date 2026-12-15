@@ -50,7 +50,7 @@ internal fun WeekPageContent(
         }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        SettingsPage { WeekCards(days, outer = side == PageSide.Right, onDay = onDay) }
+        SettingsPage(side) { WeekCards(days, outer = side == PageSide.Right, onDay = onDay) }
         if (side == PageSide.Left) {
             // Another week is not another day: a plain tap, not a page turning.
             PageHeading(

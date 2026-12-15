@@ -45,11 +45,15 @@
                 android:value="2" />
 
             <!-- Default size of the Volumetric WindowContainer
-                 "[width]x[height]x[depth]", uses dp as the unit unless specified otherwise
+                 "[width]x[height]x[depth]", uses dp as the unit unless specified otherwise.
+                 The height is cut to what the content needs below the book: the lowest thing is the
+                 hint at the largest pinch zoom, a few cm above the floor. Content is laid out from
+                 the volume's centre, so a change here moves BOOK_CENTER (HomeVolume.kt) and
+                 TITLE_START_CENTER (TitleIntro.kt) down by half as much, to keep the top as it is.
              -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.defaultsize"
-                android:value="3000x2000x1750" />
+                android:value="3000x1900x1750" />
 
             <!-- Unit of default size for the WindowContainer
                  "dp" — uses density-independent pixels (default)

@@ -240,6 +240,8 @@ internal enum class Sfx(val file: String, val folder: String? = null, val takes:
     Erase("erase"),
     Remove("remove"),
     Undo("undo"),
+    /** A key that would write past the bottom of the page: nothing is written. */
+    Limit("limit"),
     Prompt("prompt"),
     Clear("clear"),
     Discard("discard", BOOK),

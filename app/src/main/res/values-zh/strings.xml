@@ -14,17 +14,23 @@
     <string name="hint_draw">在页面上随意画画。</string>
     <string name="hint_stickers">把贴纸拖到页面上。</string>
     <string name="hint_photos">添加一张照片，再把它拖到合适的位置。</string>
+    <string name="hint_mouse">提示：连接蓝牙鼠标，画起来更精准。</string>
 
     <!-- The tool dock and tool panel -->
     <string name="tool_write">书写</string>
     <string name="tool_draw">绘画</string>
     <string name="tool_stickers">贴纸</string>
     <string name="tool_photos">照片</string>
+    <!-- The word each hand on the Write panel is shown in -->
+    <string name="handwriting_sample">今天</string>
     <string name="undo">撤销</string>
     <string name="tool_medium">画笔</string>
     <string name="tool_nib">粗细</string>
     <string name="tool_ink">墨水</string>
     <string name="tool_eraser">橡皮</string>
+    <string name="text_align_left">左对齐</string>
+    <string name="text_align_center">居中</string>
+    <string name="text_align_right">右对齐</string>
 
     <!-- The Photos panel, and a photo on the page -->
     <string name="photo_frame">相框</string>
@@ -66,6 +72,16 @@
     <string name="stickers_botanical">花草</string>
     <string name="stickers_wax_seals">火漆印</string>
     <string name="stickers_ribbons">丝带</string>
+    <string name="stickers_washi">纸胶带</string>
+    <string name="stickers_moods">心情</string>
+    <string name="stickers_cozy">惬意</string>
+    <string name="stickers_travel">旅行</string>
+    <string name="stickers_critters">小动物</string>
+    <string name="stickers_wellness">健康</string>
+    <string name="stickers_eastern">东方</string>
+    <string name="stickers_seasons">四季</string>
+    <string name="stickers_hobbies">爱好</string>
+    <string name="stickers_words">文字</string>
 
     <!-- The stickers (read aloud, not shown) -->
     <string name="sticker_sun">太阳</string>
@@ -98,10 +114,154 @@
     <string name="sticker_rosette">玫瑰结</string>
     <string name="sticker_bookmark">书签</string>
     <string name="sticker_loop">环结</string>
+    <string name="sticker_rainbow">彩虹</string>
+    <string name="sticker_telescope">望远镜</string>
+    <string name="sticker_snowflake">雪花</string>
+    <string name="sticker_mushroom">蘑菇</string>
+    <string name="sticker_sunflower">向日葵</string>
+    <string name="sticker_bee">蜜蜂</string>
+    <string name="sticker_key">钥匙</string>
+    <string name="sticker_feather">羽毛</string>
+    <string name="sticker_rose">玫瑰</string>
+    <string name="sticker_scroll">卷轴</string>
+    <string name="sticker_heart_ribbon">爱心丝带</string>
+    <string name="sticker_medal">奖章</string>
+    <string name="sticker_spool">丝带卷</string>
+    <string name="sticker_washi_tape">和纸胶带</string>
+    <string name="sticker_striped_tape">条纹胶带</string>
+    <string name="sticker_paper_clip">回形针</string>
+    <string name="sticker_ticket">票根</string>
+    <string name="sticker_stamp">邮票</string>
+    <string name="sticker_photo_corner">相角</string>
+    <string name="sticker_torn_note">撕下的纸条</string>
+    <string name="sticker_sticky_note">便利贴</string>
+    <string name="sticker_push_pin">图钉</string>
+    <string name="sticker_red_pin">红图钉</string>
+    <string name="sticker_tag">吊牌</string>
+    <string name="sticker_envelope">信封</string>
+    <string name="sticker_snapshot">快照</string>
+    <string name="sticker_happy">开心</string>
+    <string name="sticker_calm">平静</string>
+    <string name="sticker_excited">兴奋</string>
+    <string name="sticker_tired">疲惫</string>
+    <string name="sticker_sad">难过</string>
+    <string name="sticker_loved">被爱</string>
+    <string name="sticker_proud">自豪</string>
+    <string name="sticker_anxious">焦虑</string>
+    <string name="sticker_silly">调皮</string>
+    <string name="sticker_grateful">感恩</string>
+    <string name="sticker_sick">生病</string>
+    <string name="sticker_grumpy">烦躁</string>
+    <string name="sticker_coffee">咖啡</string>
+    <string name="sticker_teapot">茶壶</string>
+    <string name="sticker_croissant">可颂</string>
+    <string name="sticker_candle">蜡烛</string>
+    <string name="sticker_books">书</string>
+    <string name="sticker_cookie">饼干</string>
+    <string name="sticker_slippers">拖鞋</string>
+    <string name="sticker_houseplant">盆栽</string>
+    <string name="sticker_record_player">唱片机</string>
+    <string name="sticker_fireplace">壁炉</string>
+    <string name="sticker_cocoa">热可可</string>
+    <string name="sticker_puzzle">拼图</string>
+    <string name="sticker_postmark">邮戳</string>
+    <string name="sticker_plane">飞机</string>
+    <string name="sticker_suitcase">行李箱</string>
+    <string name="sticker_map_pin">地图标记</string>
+    <string name="sticker_compass">指南针</string>
+    <string name="sticker_boarding_pass">登机牌</string>
+    <string name="sticker_camera">相机</string>
+    <string name="sticker_passport">护照</string>
+    <string name="sticker_train">火车</string>
+    <string name="sticker_balloon">热气球</string>
+    <string name="sticker_mountain">山峰</string>
+    <string name="sticker_palm_tree">棕榈树</string>
+    <string name="sticker_cat">猫咪</string>
+    <string name="sticker_fox">狐狸</string>
+    <string name="sticker_bird">小鸟</string>
+    <string name="sticker_hedgehog">刺猬</string>
+    <string name="sticker_bunny">兔子</string>
+    <string name="sticker_owl">猫头鹰</string>
+    <string name="sticker_dog">小狗</string>
+    <string name="sticker_frog">青蛙</string>
+    <string name="sticker_snail">蜗牛</string>
+    <string name="sticker_bear">小熊</string>
+    <string name="sticker_duck">鸭子</string>
+    <string name="sticker_whale">鲸鱼</string>
+    <string name="sticker_water">喝水</string>
+    <string name="sticker_yoga_hand">瑜伽</string>
+    <string name="sticker_avocado">牛油果</string>
+    <string name="sticker_sneakers">运动鞋</string>
+    <string name="sticker_apple">苹果</string>
+    <string name="sticker_lotus">莲花</string>
+    <string name="sticker_bath">泡澡</string>
+    <string name="sticker_bike">自行车</string>
+    <string name="sticker_footprints">脚印</string>
+    <string name="sticker_salad">沙拉</string>
+    <string name="sticker_dumbbell">哑铃</string>
+    <string name="sticker_fresh_air">新鲜空气</string>
+    <string name="sticker_sleep">睡眠</string>
+    <string name="sticker_heartbeat">心跳</string>
+    <string name="sticker_lantern">灯笼</string>
+    <string name="sticker_red_envelope">红包</string>
+    <string name="sticker_koi">锦鲤</string>
+    <string name="sticker_plum_blossom">梅花</string>
+    <string name="sticker_lucky_cloud">祥云</string>
+    <string name="sticker_fan">折扇</string>
+    <string name="sticker_teacup">茶杯</string>
+    <string name="sticker_bamboo">竹子</string>
+    <string name="sticker_knot">中国结</string>
+    <string name="sticker_paper_crane">纸鹤</string>
+    <string name="sticker_mooncake">月饼</string>
+    <string name="sticker_dumpling">饺子</string>
+    <string name="sticker_blossom">花开</string>
+    <string name="sticker_kite">风筝</string>
+    <string name="sticker_watermelon">西瓜</string>
+    <string name="sticker_ice_cream">冰淇淋</string>
+    <string name="sticker_pumpkin">南瓜</string>
+    <string name="sticker_acorn">橡果</string>
+    <string name="sticker_fallen_leaf">落叶</string>
+    <string name="sticker_umbrella">雨伞</string>
+    <string name="sticker_snowman">雪人</string>
+    <string name="sticker_mitten">手套</string>
+    <string name="sticker_gift">礼物</string>
+    <string name="sticker_party_hat">派对帽</string>
+    <string name="sticker_palette">调色盘</string>
+    <string name="sticker_guitar">吉他</string>
+    <string name="sticker_skateboard">滑板</string>
+    <string name="sticker_watering_can">浇水壶</string>
+    <string name="sticker_movie">电影之夜</string>
+    <string name="sticker_controller">游戏手柄</string>
+    <string name="sticker_baking">烘焙</string>
+    <string name="sticker_chess">国际象棋</string>
+    <string name="sticker_headphones">耳机</string>
+    <string name="sticker_pottery">陶艺</string>
+    <string name="sticker_microphone">麦克风</string>
+    <string name="sticker_dice">骰子</string>
+    <string name="sticker_word_today">今天</string>
+    <string name="sticker_word_thanks">谢谢</string>
+    <string name="sticker_word_yay">耶！</string>
+    <string name="sticker_word_love">爱</string>
+    <string name="sticker_word_wow">哇！</string>
+    <string name="sticker_word_oops">哎呀</string>
+    <string name="sticker_word_me_time">独处时光</string>
+    <string name="sticker_word_goals">目标</string>
+    <string name="sticker_word_remember">记住</string>
+    <string name="sticker_word_happy_birthday">生日快乐</string>
+    <string name="sticker_word_good_day">美好一天</string>
+    <string name="sticker_word_rest">休息</string>
 
     <!-- The prompt bar, and the prompts it cycles through -->
     <string name="prompt_eyebrow">今日提示</string>
     <string name="prompt_new">换一个</string>
+    <string name="prompt_write">自己写提示</string>
+    <string name="prompt_write_placeholder">为这一天写下你自己的提示</string>
+    <string name="prompt_done">完成</string>
+    <string name="prompt_cancel">取消</string>
+    <string name="prompt_clear">清除</string>
+    <string name="prompt_hide">隐藏提示</string>
+    <string name="prompt_show">显示</string>
+    <string name="prompt_hidden">这一天的提示已隐藏。</string>
     <string name="prompt_smile">今天，什么让你微笑了？</string>
     <string name="prompt_grateful">此刻，你最感激的是什么？</string>
     <string name="prompt_notice">今天你留意到了哪些平时会错过的事？</string>
@@ -111,8 +271,9 @@
 
     <!-- On the pages -->
     <string name="page_write_here">在这里写…</string>
-    <string name="page_move">移动</string>
+    <string name="page_delete">删除</string>
     <string name="page_rotate">旋转</string>
+    <string name="page_width">宽度</string>
     <string name="page_previous">上一个</string>
     <string name="page_next">下一个</string>
 
@@ -189,6 +350,20 @@
     <string name="export_empty">还没有可保存的内容</string>
     <string name="export_failed">无法保存</string>
 
+    <!-- "Save as PDF", asking which days, on the right page -->
+    <string name="export_scope">保存</string>
+    <string name="export_one_day">一天</string>
+    <string name="export_several_days">几天</string>
+    <string name="export_whole_diary">整本日记</string>
+    <string name="export_day">日期</string>
+    <string name="export_from">从</string>
+    <string name="export_to">到</string>
+    <!-- What will be saved: how many days, and the dates they run over. -->
+    <string name="export_summary_one">共 1 天：%1$s</string>
+    <string name="export_summary_many">共 %1$d 天：%2$s</string>
+    <string name="export_cancel">取消</string>
+    <string name="export_save">保存</string>
+
     <!-- The Settings page, right -->
     <string name="settings_sound">声音</string>
     <string name="settings_music">音乐</string>
@@ -231,4 +406,7 @@
     <string name="photo_allow_settings">在设置中允许</string>
     <string name="photo_more">选择更多照片</string>
     <string name="photo_none">这台设备上还没有照片。</string>
+    <!-- A day over more than one sheet: which one is open, after the date; and the "+" that adds one. -->
+    <string name="page_sheet">第%1$d/%2$d页</string>
+    <string name="page_add_sheet">添加一页</string>
 </resources>
