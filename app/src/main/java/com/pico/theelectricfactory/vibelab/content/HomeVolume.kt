@@ -32,6 +32,7 @@ import com.pico.theelectricfactory.vibelab.R
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -101,6 +102,10 @@ fun HomeVolume() {
     val metersPerDp = remember { mutableFloatStateOf(Float.NaN) }
     PhysicalScale { metersPerDp.floatValue = it }
     fun meters(dp: Dp) = dp.value * metersPerDp.floatValue
+    // A length in meters as dp, for the panels' sizes. Never `panelSize(…, LengthUnit.Meters)` here:
+    // it reads the SDK's length converter, and as it returns a value its read is HomeVolume's own —
+    // so each new converter (the book growing, opening) would recompose HomeVolume, and every panel with it.
+    fun dps(meters: Float) = (meters / metersPerDp.floatValue).dp
     val gap = meters(PANEL_GAP)
     val bookRight = BOOK_CENTER.x + BOOK_WIDTH / 2
     val bookTop = BOOK_CENTER.y + BOOK_HEIGHT / 2
@@ -137,17 +142,15 @@ fun HomeVolume() {
     var bookState by remember { mutableStateOf(BookState.Choosing) }
     val picker = remember { DiaryPicker() }
     val coverTextures = remember { DiaryCoverTextures() }
-    // The diary's entrances in 3D (DiaryEntrance.kt, InkBloomPanel.kt): dust let out as one is
-    // picked, and a watercolour bloom it grows out of.
-    val dust = remember { PaperDust() }
-    // And its exit, when erased (DiaryErase.kt): the dust it spins away into.
+    // The diary's entrance in 3D (InkBloomPanel.kt): a watercolour bloom it grows out of as it is
+    // picked. And its exit, when erased (DiaryErase.kt): the dust it spins away into.
     val whirl = remember { DustWhirl() }
     var bloomEntity by remember { mutableStateOf<Entity?>(null) }
     val bloomSpread = remember { mutableFloatStateOf(0f) }
     val bloomDry = remember { mutableFloatStateOf(0f) }
     // The bloom's slow noise for each cover and the paper's fibre, baked once (PaperShaders.kt) so
     // the bloom costs a few samples a pixel rather than thirty-odd noises — by its seed.
-    val bakedBlooms = remember { mutableStateMapOf<Float, BakedBloom>() }
+    val bakedBlooms = remember { mutableStateMapOf<Float, BakedWatercolourBloom>() }
     // Dressing the shelf in its covers, while their textures load; stopped by a pick.
     var dressing by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
@@ -161,10 +164,10 @@ fun HomeVolume() {
     var titleEffects by remember { mutableStateOf<TitleEffects?>(null) }
     val diaryAnimator = remember { DiaryAnimator() }
 
-    // The see-through panels that lie on the open pages — see JournalPages.kt. Sized in meters to
-    // match the paper; hung on the page entities in `initial`, once the diary is loaded.
-    val pageSize =
-        panelSize(width = PAGE_WIDTH_METERS, height = PAGE_HEIGHT_METERS, lengthUnit = LengthUnit.Meters)
+    // The see-through panels that lie on the open pages — see JournalPages.kt: on each page a flat
+    // one and a few strips along the gutter's curve, each sized in meters to its stretch of paper;
+    // hung on the page entities in `initial`, once the diary is loaded.
+    val pagePanels = PageSide.entries.flatMap { EDITOR_PAGE_PLACEMENT.panels(it) }
     var pageSurfaces by remember { mutableStateOf<Map<PageSide, Entity>>(emptyMap()) }
 
     // The index tabs on the book's edge: a toggle group, always exactly one selected. The diary
@@ -192,7 +195,8 @@ fun HomeVolume() {
     // The Today tab shows it, stepped with the arrows by its date; on any other day the Today tab
     // is not lit, and tapping it comes back to today.
     // Each day's prompt, written under its date and on the prompt bar, is picked by its date until
-    // the bar's "New prompt" moves it on — and kept with the day's pages once it has any.
+    // the bar's "New prompt" moves it on, or the writer puts their own — and kept with the day's
+    // pages. The bar can also hide it, for that day alone.
     val days = remember {
         JournalDays(JournalStore(context), journal) { day ->
             JournalPrompt.entries[day.toEpochDay().mod(JournalPrompt.entries.size)].key
@@ -235,18 +239,22 @@ fun HomeVolume() {
         runCatching { photoPermission.launch(PHOTO_PERMISSIONS) }
             .onFailure { Log.w(TAG, "Could not ask for the photos", it) }
     }
-    LaunchedEffect(journal.tool, photoAccess) {
-        if (journal.tool != JournalTool.Photos) return@LaunchedEffect
+    // The effects below read what they follow in snapshotFlow, never as LaunchedEffect keys: a key is
+    // read in HomeVolume's own composition, so each change — a tool picked, a tab, a day turned, a
+    // slider moved — would recompose HomeVolume and every panel with it. collectLatest where the
+    // effect suspends: a new value cancels the one under way.
+    LaunchedEffect(Unit) { snapshotFlow { journal.tool to photoAccess }.collectLatest { (tool, _) ->
+        if (tool != JournalTool.Photos) return@collectLatest
         // Asked again on coming back: the leave may have been changed in the system's settings.
         photoAccess = readPhotoAccess(context)
         if (photoAccess == PhotoAccess.None) {
             if (!photosAsked) askForPhotos()
-            return@LaunchedEffect
+            return@collectLatest
         }
         gallery = loadGallery(context)
         galleryRead = true
         if (photoAlbum != null && gallery.albums.none { it.id == photoAlbum }) photoAlbum = null
-    }
+    } }
     fun pickPhoto(uri: Uri) {
         scope.launch {
             val photo = importPhoto(context, uri) ?: return@launch
@@ -274,6 +282,8 @@ fun HomeVolume() {
     // Every word on the panels and pages, in the language picked on the Settings page — read as
     // state, so the page panels, composing apart, follow a new pick as the SpatialView does.
     val strings by remember { derivedStateOf { AppStrings(context, settings.language) } }
+    // The Write panel offers each language only the hands that write it: the pen follows a new pick.
+    LaunchedEffect(Unit) { snapshotFlow { settings.language }.collect(journal::selectLanguage) }
 
     // The tour (Tutorial.kt): its centred card and its callout, placed apart from `panels` — the
     // zoom moves those along the book's edges, while the callout is placed after whatever it points
@@ -296,12 +306,16 @@ fun HomeVolume() {
             runCatching(bake).onFailure { Log.w(TAG, "Could not bake the bloom's $what", it) }.getOrNull()
         val fibre = withContext(Dispatchers.Default) { baked("fibre") { bakeBloomFibre(width, height) } }
             ?: return@LaunchedEffect
+        val grain = withContext(Dispatchers.Default) { baked("granules") { bakeBloomGrain() } }
+            ?: return@LaunchedEffect
         val seeds = (listOf(settings.cover) + DiaryCover.entries).map(::bloomSeed).distinct()
         seeds.forEach { seed ->
-            val field =
-                withContext(Dispatchers.Default) { baked("noise") { bakeBloomField(width, height, seed) } }
-                    ?: return@forEach
-            bakedBlooms[seed] = BakedBloom(field, fibre)
+            // Its shader made here too, off the main thread, rather than as the panel first needs it.
+            val bloom =
+                withContext(Dispatchers.Default) {
+                    baked("noise") { BakedWatercolourBloom(BakedBloom(bakeBloomField(width, height, seed), fibre, grain)) }
+                } ?: return@forEach
+            bakedBlooms[seed] = bloom
         }
     }
     // The Settings page's "Erase all" is waiting for a yes on the right page.
@@ -313,6 +327,8 @@ fun HomeVolume() {
     // done — "Saved to Downloads" — held a few seconds and then cleared.
     var exportState by remember { mutableStateOf(ExportState.Ready) }
     var exportNote by remember { mutableStateOf<Job?>(null) }
+    // ...and, before it saves, which days: asked on the right page while this is not null.
+    var exportChoice by remember { mutableStateOf<ExportChoice?>(null) }
     // What is on the pages soaking away before the book closes — erased, or to choose another — and
     // how far each page has gone, 0..1. Once soaked they stay blank, until the book next opens and
     // writes them in afresh: a page panel shown again shows its last frame first, so a page put
@@ -326,26 +342,75 @@ fun HomeVolume() {
     val music = remember { BackgroundMusic(context) }
     val effects = remember { SoundEffects(context) }
 
+    // The hint under the book recommending a mouse for drawing (MouseTip.kt): up for a while after
+    // the first stroke of the first few drawing sessions, and after each erase or Undo that takes
+    // ink — never during the tour, nor with a mouse connected.
+    val mouseTip = remember { MouseTip() }
+    val mouseWatch = remember { MouseWatch(context) }
+    DisposableEffect(mouseWatch) {
+        mouseWatch.start()
+        onDispose { mouseWatch.stop() }
+    }
+    fun mouseTipAfterErase() {
+        if (journal.tool == JournalTool.Draw && tour.step == null && !mouseWatch.connected) {
+            mouseTip.show(scope, MOUSE_TIP_AFTER_ERASE_MS)
+        }
+    }
+    // A drawing session is the Draw tool in hand on the open Today page; its first stroke counts it.
+    LaunchedEffect(Unit) { snapshotFlow {
+        bookState == BookState.Open && selectedTab == DiaryTab.Today && journal.tool == JournalTool.Draw
+    }.collect { drawing ->
+        if (drawing) {
+            mouseTip.sessionFresh = true
+        } else {
+            mouseTip.sessionFresh = false
+            mouseTip.dismiss()
+        }
+    } }
+    LaunchedEffect(Unit) { snapshotFlow { mouseWatch.connected }.collect { if (it) mouseTip.dismiss() } }
+
     // Bumped each time the book opens, for its pages to write themselves in.
     var pageEntrance by remember { mutableIntStateOf(0) }
-    LaunchedEffect(settings.music, settings.track, settings.musicVolume) {
-        music.on = settings.music
-        music.track = settings.track
-        music.volume = settings.musicVolume
-    }
+    LaunchedEffect(Unit) { snapshotFlow { Triple(settings.music, settings.track, settings.musicVolume) }.collect {
+        (on, track, volume) ->
+        music.on = on
+        music.track = track
+        music.volume = volume
+    } }
     // A theme picked on the page plays a sample of itself; the one kept from last time does not.
     var themeShown by remember { mutableStateOf(false) }
-    LaunchedEffect(settings.effectsVolume) { effects.volume = settings.effectsVolume }
+    LaunchedEffect(Unit) { snapshotFlow { settings.effectsVolume }.collect { effects.volume = it } }
     // Loaded off the main thread (SoundEffects.kt): loading them on it would hold the first frame back.
-    LaunchedEffect(settings.effectsTheme) {
+    LaunchedEffect(Unit) { snapshotFlow { settings.effectsTheme }.collectLatest { theme ->
         val preview = themeShown
         themeShown = true
-        effects.selectTheme(settings.effectsTheme, preview = preview)
-    }
+        effects.selectTheme(theme, preview = preview)
+    } }
     DisposableEffect(effects) {
         // Every sound is played over the chord the music is on.
         effects.harmony = music::harmony
-        journal.onSound = effects::play
+        // What happens on the pages sounds through here, and is also what teaches the hint under the
+        // book: once its action has been done, it is not shown again.
+        journal.onSound = { sfx ->
+            effects.play(sfx)
+            when (sfx) {
+                Sfx.Write -> settings.learnHint(Hint.Write)
+                Sfx.Ink -> {
+                    settings.learnHint(Hint.Draw)
+                    if (mouseTip.sessionFresh && tour.step == null && !mouseWatch.connected) {
+                        mouseTip.sessionFresh = false
+                        if (settings.drawSessions < MOUSE_TIP_SESSIONS) {
+                            settings.countDrawSession()
+                            mouseTip.show(scope, MOUSE_TIP_AFTER_STROKE_MS)
+                        }
+                    }
+                }
+                Sfx.Erase -> mouseTipAfterErase()
+                Sfx.Stick ->
+                    settings.learnHint(if (journal.tool == JournalTool.Photos) Hint.Photos else Hint.Stickers)
+                else -> Unit
+            }
+        }
         picker.onPop = { effects.play(Sfx.DiaryPop) }
         onDispose {
             journal.onSound = {}
@@ -374,30 +439,44 @@ fun HomeVolume() {
     var openingOnItsOwn by remember { mutableStateOf(startCover != null) }
     // Every small diary on the shelf has popped in: only then does the hint ask for one.
     var shelfIn by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab != DiaryTab.Settings) {
+    LaunchedEffect(Unit) { snapshotFlow { selectedTab }.collect { tab ->
+        if (tab != DiaryTab.Settings) {
             confirmingErase = false
             confirmingExit = false
+            exportChoice = null
         }
-    }
+    } }
 
     // The sticker in the hand while one is dragged off the Stickers panel — see StickerCarry.kt.
-    // Its panel is the sticker's size on the paper, so it reads as the sticker it will become.
-    val carrier = remember { StickerCarrier() }
-    val stickerMeters = STICKER_SIZE * PAGE_WIDTH_METERS
+    // Its panel is the largest sticker's size on the paper, and the sticker is drawn in it at its
+    // own, so it reads as the sticker it will become. Over a page, the page draws it instead.
+    val carrier = remember { StickerCarrier(journal::hoverSticker) }
+    val stickerMeters = StickerSize.L.widthFraction * PAGE_WIDTH_METERS
     val carrierPanel =
         attachmentPanelComponent(
-            size = panelSize(width = stickerMeters, height = stickerMeters, lengthUnit = LengthUnit.Meters)
+            size = panelSize(width = dps(stickerMeters), height = dps(stickerMeters))
         ) {
             // Composed apart from the SpatialView, like the pages: its name needs the language here.
             CompositionLocalProvider(LocalAppStrings provides strings) {
-                CarriedStickerPanel(journal.grabbedSticker, journal.grabbedRotation)
+                // Empty while the page draws it: the hidden panel is not redrawn, so leaving the
+                // page changes it again, and it is drawn afresh as it shows.
+                CarriedStickerPanel(
+                    journal.grabbedSticker.takeIf { journal.stickerHover == null },
+                    journal.grabbedRotation,
+                    journal.grabbedSize,
+                )
             }
         }
     // Spatial drags report pixels of the panel they started on; transforms are in meters.
     val metersPerPixel = meters(1.dp) / LocalDensity.current.density
     val toolPanelPosition = panelPositions.getValue(TOOL_PANEL_ID)
     val toolPanelYaw = panelYaws.getValue(TOOL_PANEL_ID)
+    // Where the emptied sticker panel is put away (see StickerCarrier.putAway): a little in front of
+    // the tool panel, off the pages, where nothing it covers is drawn after it.
+    val carrierRest =
+        yawed(Vector3(0f, 0f, CARRY_LIFT_METERS * 3), toolPanelYaw).let {
+            Vector3(toolPanelPosition.x + it.x, toolPanelPosition.y + it.y, toolPanelPosition.z + it.z)
+        }
 
     fun startStickerDrag(sticker: Sticker, fromPanelCenter: Offset) {
         journal.startCarrying(sticker)
@@ -440,13 +519,14 @@ fun HomeVolume() {
             val (side, at) = target
             if (journal.liftedStickerId != null) journal.dropLiftedSticker(side, at.x, at.y)
             else journal.placeSticker(side, sticker, at.x, at.y)
-            carrier.hide()
             journal.stopCarrying()
+            scope.launch { carrier.putAway(carrierRest) }
         } else {
             effects.play(Sfx.Return)
             scope.launch {
                 carrier.flyHome()
                 journal.stopCarrying()
+                carrier.putAway(carrierRest)
             }
         }
     }
@@ -461,6 +541,7 @@ fun HomeVolume() {
         carrier.pickUpFromPage(
             surface,
             Vector3((center.x - 0.5f) * PAGE_WIDTH_METERS, (0.5f - center.y) * PAGE_HEIGHT_METERS, 0f),
+            pageSurfaces,
         )
     }
 
@@ -508,8 +589,13 @@ fun HomeVolume() {
     // its own.
     // While the tour is on a step, the hint makes way for it — through the pause between steps too.
     // A step waits out of sight while another tab than its own is showing, and the hint is back.
+    // A hint whose action has been done once (DiarySettings.hintsLearned) is not shown again; the
+    // mouse tip, while up, takes the Draw hint's place.
     LaunchedEffect(Unit) { snapshotFlow {
-        listOf(panels, tourPanels, bookState, selectedTab, openingOnItsOwn, shelfIn, tour.step, tour.showing)
+        listOf(
+            panels, tourPanels, bookState, selectedTab, openingOnItsOwn, shelfIn, tour.step, tour.showing,
+            journal.tool, settings.hintsLearned, mouseTip.showing,
+        )
     }.collect {
         val open = bookState == BookState.Open
         val journaling = selectedTab == DiaryTab.Today
@@ -521,11 +607,13 @@ fun HomeVolume() {
                 bookState == BookState.Closing ||
                 bookState == BookState.Shrinking ||
                 bookState == BookState.Vanishing
+        val hint = if (open) openBookHint(selectedTab, journal.tool, mouseTip.showing) else Hint.ChooseNotebook
+        val learned = hint in settings.hintsLearned
         panels.forEach { (id, panel) ->
             panel.enabled =
                 when (id) {
                     HINT_ID ->
-                        !touring &&
+                        !touring && !learned &&
                             ((open && selectedTab != DiaryTab.Settings) || (onShelf && !openingOnItsOwn && shelfIn))
                     else -> open && journaling
                 }
@@ -535,11 +623,11 @@ fun HomeVolume() {
         }
     } }
     // The ribbon picked on the Settings page — or, with none picked, the diary's own.
-    LaunchedEffect(scene, settings.ribbon) {
-        val ribbon = settings.ribbon ?: settings.cover?.ribbon ?: return@LaunchedEffect
-        scene?.tintRibbon(ribbon)
-    }
-    LaunchedEffect(scene, settings.paper) { scene?.tintPaper(settings.paper) }
+    LaunchedEffect(Unit) { snapshotFlow { scene to settings.ribbon }.collect { (book, picked) ->
+        val ribbon = picked ?: settings.cover?.ribbon ?: return@collect
+        book?.tintRibbon(ribbon)
+    } }
+    LaunchedEffect(Unit) { snapshotFlow { scene to settings.paper }.collect { (book, paper) -> book?.tintPaper(paper) } }
     // The page panels too: they lie where the open pages are, so they only belong while it is open
     // — and while what is on them soaks away, erased.
     LaunchedEffect(Unit) { snapshotFlow { pageSurfaces to bookState }.collect { (surfaces, state) ->
@@ -557,10 +645,10 @@ fun HomeVolume() {
     LaunchedEffect(Unit) { snapshotFlow { coverTarget to bookState }.collect { (target, state) ->
         target?.enabled = state == BookState.Closed
     } }
-    LaunchedEffect(diaryTabs, selectedTab, days.day) {
-        val awayFromToday = selectedTab == DiaryTab.Today && days.day != LocalDate.now()
-        diaryTabs?.select(if (awayFromToday) null else selectedTab)
-    }
+    LaunchedEffect(Unit) { snapshotFlow { Triple(diaryTabs, selectedTab, days.day) }.collect { (tabs, tab, day) ->
+        val awayFromToday = tab == DiaryTab.Today && day != LocalDate.now()
+        tabs?.select(if (awayFromToday) null else tab)
+    } }
 
     // Back to the Today page, on today — turning to it, unless it is already there.
     fun backToToday() {
@@ -728,7 +816,6 @@ fun HomeVolume() {
         scope.launch {
             // Usually loaded already, for the shelf; if not, it loads while the book grows.
             val look = async { coverTextures.load(picker.coverAt(index)) }
-            launch { dust.play() }
             val bloom = bloomEntity
             // The bloom spreads under the small diary as it grows, and stays under the real one.
             bloom?.let { entity ->
@@ -869,16 +956,42 @@ fun HomeVolume() {
         }
     }
 
-    // "Save as PDF" on the Settings page: the whole diary, as it is now, into Downloads
-    // (DiaryExport.kt), drawn at the page panels' own scale.
-    fun saveAsPdf() {
+    // "Save as PDF" on the Settings page: first which days — the written ones, as they are now, are
+    // offered on the right page (ExportChoice). With none, the button says so and nothing is asked.
+    fun chooseExport() {
         if (exportState == ExportState.Saving) return
+        exportNote?.cancel()
+        exportState = ExportState.Ready
+        exportNote =
+            scope.launch {
+                val written = days.everyDay()
+                if (written.isEmpty()) {
+                    exportChoice = null
+                    exportState = ExportState.Empty
+                    delay(EXPORT_NOTE_MS)
+                    exportState = ExportState.Ready
+                    return@launch
+                }
+                confirmingErase = false
+                confirmingExit = false
+                exportChoice = ExportChoice(written, days.day)
+            }
+    }
+
+    // ...then the days chosen, into Downloads (DiaryExport.kt), drawn at the page panels' own scale.
+    fun saveAsPdf(choice: ExportChoice) {
+        if (exportState == ExportState.Saving) return
+        exportChoice = null
         exportNote?.cancel()
         exportState = ExportState.Saving
         val pageWidthDp = PAGE_WIDTH_METERS / meters(1.dp)
+        val chosen = choice.chosen
+        val titlePage = choice.titlePage
+        val fileName = choice.fileName()
         exportNote =
             scope.launch {
-                exportState = saveDiaryPdf(context, days.everyDay(), settings.paper, settings.ink, pageWidthDp, strings)
+                exportState =
+                    saveDiaryPdf(context, chosen, titlePage, fileName, settings.paper, settings.ink, pageWidthDp, strings)
                 delay(EXPORT_NOTE_MS)
                 exportState = ExportState.Ready
             }
@@ -917,11 +1030,11 @@ fun HomeVolume() {
     }
 
     // What a page is showing — a change turns it (PageTransition.kt) — and what is kept of it to show
-    // it going: by the time the page turns, the state already holds the next one, so the day just
-    // left comes from `days.left`.
+    // it going: by the time the page turns, the state already holds the next one, so the day or
+    // sheet just left comes from `days.left`.
     fun pageKey(): PageKey =
         when (selectedTab) {
-            DiaryTab.Today -> PageKey(DiaryTab.Today, day = days.day)
+            DiaryTab.Today -> PageKey(DiaryTab.Today, day = days.day, sheet = days.sheet, visit = days.visit)
             DiaryTab.Week -> PageKey(DiaryTab.Week, week = shownWeek)
             DiaryTab.Month -> PageKey(DiaryTab.Month, month = shownMonth)
             DiaryTab.Settings -> PageKey(DiaryTab.Settings)
@@ -929,9 +1042,18 @@ fun HomeVolume() {
     fun freezePage(key: PageKey): PageFrame =
         when (key.tab) {
             DiaryTab.Today ->
-                if (key.day == days.day) PageFrame(key, journal.pages(), days.prompt)
-                else days.left?.takeIf { it.day == key.day }?.let { PageFrame(key, it.pages, it.prompt) }
-                    ?: PageFrame(key)
+                if (key.day == days.day && key.visit == days.visit)
+                    PageFrame(
+                        key,
+                        journal.pages(),
+                        days.shownPrompt.takeIf { days.sheet == 0 },
+                        sheetCount = days.sheetCount,
+                    )
+                else
+                    days.left
+                        ?.takeIf { it.day == key.day && it.visit == key.visit }
+                        ?.let { PageFrame(key, it.pages, it.prompt, sheetCount = it.sheetCount) }
+                        ?: PageFrame(key)
             DiaryTab.Week -> PageFrame(key, marks = weekMarks)
             DiaryTab.Month -> PageFrame(key, marks = monthMarks)
             DiaryTab.Settings -> PageFrame(key)
@@ -939,15 +1061,20 @@ fun HomeVolume() {
 
     // A page the book has turned away from, drawn as it was — to be seen going, and nothing more.
     @Composable
-    fun FrozenPageContent(side: PageSide, frame: PageFrame, going: Modifier) {
+    fun FrozenPageContent(side: PageSide, frame: PageFrame) {
         val key = frame.key
         when (key.tab) {
             DiaryTab.Today ->
-                Box(modifier = Modifier.fillMaxSize().then(going)) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     val pages = frame.pages ?: PagesSnapshot(emptyList(), emptyList(), emptyList())
                     if (side == PageSide.Left && key.day != null) {
                         FrozenJournalPage(side, pages) {
-                            PageHeading(text = dateHeading(key.day, strings), onPrevious = {}, onNext = {})
+                            PageHeading(
+                                text = dateHeading(key.day, strings),
+                                onPrevious = {},
+                                onNext = {},
+                                sheet = sheetHeading(key.sheet, frame.sheetCount, strings),
+                            )
                             frame.prompt?.let { PagePrompt(text = promptText(it, strings)) }
                         }
                     } else {
@@ -955,7 +1082,7 @@ fun HomeVolume() {
                     }
                 }
             else ->
-                PrintedPage(going) {
+                PrintedPage(Modifier) {
                     when (key.tab) {
                         DiaryTab.Week ->
                             WeekPageContent(side, key.week ?: shownWeek, frame.marks, {}, {}, {})
@@ -970,11 +1097,11 @@ fun HomeVolume() {
 
     // The Settings tab lays its own page out over the paper; every other tab shows the journal.
     // Today's left page is headed with the date, as the Settings page is with its title; its arrows
-    // step to the day before or after. [written] writes the page in as it turns.
+    // step to the day before or after. The page is written in as a whole as it turns (PageTransition.kt).
     @Composable
-    fun PageContent(side: PageSide, written: Modifier) {
+    fun PageContent(side: PageSide, holds: (Float) -> Boolean) {
         when {
-            selectedTab == DiaryTab.Settings -> PrintedPage(written) {
+            selectedTab == DiaryTab.Settings -> PrintedPage(Modifier) {
                 SettingsPageContent(
                     side = side,
                     settings = settings,
@@ -982,16 +1109,18 @@ fun HomeVolume() {
                     onChooseCover = ::chooseAnotherDiary,
                     onErase = {
                         confirmingExit = false
+                        exportChoice = null
                         confirmingErase = true
                     },
                     onEraseConfirmed = ::eraseDiary,
                     onEraseCancelled = { confirmingErase = false },
                     exportState = exportState,
-                    onExport = ::saveAsPdf,
+                    onExport = ::chooseExport,
                     onReplayTour = settings::replayTour,
                     confirmingExit = confirmingExit,
                     onExit = {
                         confirmingErase = false
+                        exportChoice = null
                         confirmingExit = true
                     },
                     onExitConfirmed = {
@@ -1000,10 +1129,13 @@ fun HomeVolume() {
                         spatialNavigator.closeWindowContainer()
                     },
                     onExitCancelled = { confirmingExit = false },
+                    exportChoice = exportChoice,
+                    onExportConfirmed = ::saveAsPdf,
+                    onExportCancelled = { exportChoice = null },
                 )
             }
             // A day tapped on the Week or Month page opens on the Today tab.
-            selectedTab == DiaryTab.Week -> PrintedPage(written) {
+            selectedTab == DiaryTab.Week -> PrintedPage(Modifier) {
                 WeekPageContent(
                     side = side,
                     monday = shownWeek,
@@ -1011,12 +1143,13 @@ fun HomeVolume() {
                     onPrevious = { shownWeek = shownWeek.minusWeeks(1) },
                     onNext = { shownWeek = shownWeek.plusWeeks(1) },
                     onDay = { date ->
+                        settings.learnHint(Hint.TapDay)
                         days.open(date)
                         selectedTab = DiaryTab.Today
                     },
                 )
             }
-            selectedTab == DiaryTab.Month -> PrintedPage(written) {
+            selectedTab == DiaryTab.Month -> PrintedPage(Modifier) {
                 MonthPageContent(
                     side = side,
                     month = shownMonth,
@@ -1024,29 +1157,40 @@ fun HomeVolume() {
                     onPrevious = { shownMonth = shownMonth.minusMonths(1) },
                     onNext = { shownMonth = shownMonth.plusMonths(1) },
                     onDay = { date ->
+                        settings.learnHint(Hint.TapDay)
                         days.open(date)
                         selectedTab = DiaryTab.Today
                     },
                 )
             }
+            // The date's arrows step through the day's sheets, then on to the next day or back to
+            // the last sheet of the one before. Only the first sheet prints the prompt.
             selectedTab == DiaryTab.Today && side == PageSide.Left ->
-                JournalPage(side, journal, stickerLift, written, settings.gazePen, { pagePinch.active }) {
+                JournalPage(side, journal, stickerLift, settings.gazePen, { pagePinch.active }, holds) {
                     PageHeading(
                         text = dateHeading(days.day, strings),
-                        onPrevious = { days.open(days.day.minusDays(1)) },
-                        onNext = { days.open(days.day.plusDays(1)) },
+                        onPrevious = days::turnBack,
+                        onNext = days::turnForward,
+                        sheet = sheetHeading(days.sheet, days.sheetCount, strings),
                     )
-                    PagePrompt(text = promptText(days.prompt, strings))
+                    if (days.sheet == 0) days.shownPrompt?.let { PagePrompt(text = promptText(it, strings)) }
                 }
-            else -> JournalPage(side, journal, stickerLift, written, settings.gazePen, { pagePinch.active })
+            // The day's last sheet, once both its pages have something on them, offers another.
+            selectedTab == DiaryTab.Today ->
+                JournalPage(side, journal, stickerLift, settings.gazePen, { pagePinch.active }, holds) {
+                    val full = journal.hasContentOn(PageSide.Left) && journal.hasContentOn(PageSide.Right)
+                    if (days.sheet == days.sheetCount - 1 && full) PageAddSheet(onClick = days::addSheet)
+                }
+            else -> JournalPage(side, journal, stickerLift, settings.gazePen, { pagePinch.active }, holds)
         }
     }
 
     // Everything the book prints on its pages is in the ink picked on the Settings page, and a
     // two-handed pinch on either page is the book's, not the page's. Soaked away (see
-    // [soakPages]), the whole page goes, and takes no more taps.
+    // [soakPages]), the whole page goes, and takes no more taps. Each of a page's panels lays out
+    // the whole page and shows its own stretch of it (see [pageWindow]).
     @Composable
-    fun Page(side: PageSide) = CompositionLocalProvider(
+    fun Page(panel: PagePanel) = CompositionLocalProvider(
         LocalPageInk provides settings.ink.color,
         // The page panels compose apart from the SpatialView, outside its provider below, so their
         // controls — the Settings page's, the calendar's, the day arrows — get the effects here, and
@@ -1054,29 +1198,33 @@ fun HomeVolume() {
         LocalSoundEffects provides effects,
         LocalAppStrings provides strings,
     ) {
+        val side = panel.side
         val soaking = pagesSoaked
         val soak = pageSoak.getValue(side)
-        Box(
-            modifier =
-                Modifier.fillMaxSize()
-                    .pagePinch(pagePinch, side)
-                    .inkReveal(progress = { if (soaking) soak.floatValue else 1f }, soak = soaking)
-                    .then(if (soaking) Modifier.takeNoInput() else Modifier)
-        ) {
-            PageTransition(
-                key = pageKey(),
-                entrance = pageEntrance,
-                lagMillis = if (side == PageSide.Right) PAGE_RIGHT_LAG_MILLIS else 0,
-                freeze = ::freezePage,
-                frozen = { frame, going -> FrozenPageContent(side, frame, going) },
-                live = { written -> PageContent(side, written) },
-            )
+        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            Box(
+                modifier =
+                    Modifier.pageWindow(panel)
+                        .pagePinch(pagePinch, side, panel)
+                        .inkReveal(progress = { if (soaking) soak.floatValue else 1f }, soak = soaking)
+                        .then(if (soaking) Modifier.takeNoInput() else Modifier)
+            ) {
+                PageTransition(
+                    key = pageKey(),
+                    entrance = pageEntrance,
+                    lagMillis = if (side == PageSide.Right) PAGE_RIGHT_LAG_MILLIS else 0,
+                    window = panel.from..panel.to,
+                    freeze = ::freezePage,
+                    frozen = { frame -> FrozenPageContent(side, frame) },
+                    live = { PageContent(side, panel::holds) },
+                )
+            }
         }
     }
     // The watercolour bloom under the book, on the plane of its pages and a little below them.
     val bloomPanel =
         attachmentPanelComponent(
-            size = panelSize(width = BLOOM_WIDTH_METERS, height = BLOOM_HEIGHT_METERS, lengthUnit = LengthUnit.Meters)
+            size = panelSize(width = dps(BLOOM_WIDTH_METERS), height = dps(BLOOM_HEIGHT_METERS))
         ) {
             InkBloomPanel(
                 spread = { bloomSpread.floatValue },
@@ -1085,12 +1233,20 @@ fun HomeVolume() {
                 baked = { seed -> bakedBlooms[seed] },
             )
         }
-    val leftPage = attachmentPanelComponent(size = pageSize) { Page(PageSide.Left) }
-    val rightPage = attachmentPanelComponent(size = pageSize) { Page(PageSide.Right) }
+    val pagePanelComponents =
+        pagePanels.map { panel ->
+            panel to
+                attachmentPanelComponent(
+                    size =
+                        panelSize(width = dps(panel.widthMeters), height = dps(PAGE_HEIGHT_METERS))
+                ) {
+                    Page(panel)
+                }
+        }
 
     fun attachPages(diary: Entity, placement: PagePlacement): Map<PageSide, Entity> =
         PageSide.entries.associateWith { side ->
-            attachPageSurface(diary, side, if (side == PageSide.Left) leftPage else rightPage, placement)
+            attachPageSurface(diary, side, pagePanelComponents.filter { it.first.side == side }, placement)
         }
 
     // Every control on every panel plays its sound through this, and has its words in this language.
@@ -1209,9 +1365,6 @@ fun HomeVolume() {
                         enabled = false
                         content.addEntity(this)
                     }
-                dust.root.components[TransformComponent::class.java]?.setPosition(BOOK_CENTER)
-                content.addEntity(dust.root)
-                scope.launch { dust.build(BOOK_WIDTH, BOOK_HEIGHT) }
                 content.addEntity(whirl.root)
                 scope.launch { whirl.build() }
 
@@ -1258,7 +1411,7 @@ fun HomeVolume() {
                         ToolDockPanel(
                             selectedTool = journal.tool,
                             onSelectTool = journal::selectTool,
-                            onUndo = journal::undo,
+                            onUndo = { if (journal.undo()) mouseTipAfterErase() },
                         )
                     }
                 }
@@ -1270,6 +1423,10 @@ fun HomeVolume() {
                             onHandwriting = journal::selectHandwriting,
                             textSize = journal.textSize,
                             onTextSize = journal::selectTextSize,
+                            tooBigTextSizes =
+                                if (journal.selectedBlockId != null) journal.tooBigTextSizes else emptySet(),
+                            textAlignment = journal.textAlignment,
+                            onTextAlignment = journal::selectTextAlignment,
                             ink = journal.ink,
                             onInk = journal::selectInk,
                             medium = journal.medium,
@@ -1281,6 +1438,8 @@ fun HomeVolume() {
                             stickerTheme = stickerTheme,
                             onStickerTheme = { stickerTheme = it },
                             grabbedSticker = journal.grabbedSticker,
+                            stickerSize = journal.stickerSize,
+                            onStickerSize = journal::selectStickerSize,
                             onStickerDragStart = ::startStickerDrag,
                             onStickerDrag = ::dragSticker,
                             onStickerDragEnd = ::endStickerDrag,
@@ -1299,7 +1458,16 @@ fun HomeVolume() {
                     }
                 }
                 AttachmentPanel(id = PROMPT_ID) {
-                    PromptPanel(prompt = promptText(days.prompt, strings), onNewPrompt = ::nextPrompt)
+                    // Read inside the bar, not here: the prompt changes with the day.
+                    PromptPanel(
+                        day = { days.day },
+                        prompt = { promptText(days.prompt, strings) },
+                        ownPrompt = { JournalPrompt.ofKey(days.prompt) == null },
+                        hidden = { days.promptHidden },
+                        onNewPrompt = ::nextPrompt,
+                        onWritePrompt = days::writePrompt,
+                        onHidePrompt = days::hidePrompt,
+                    )
                 }
                 AttachmentPanel(id = HINT_ID) {
                     // Read inside the hint, not here: read here, each step of the book recomposed
@@ -1308,6 +1476,7 @@ fun HomeVolume() {
                         tool = { journal.tool },
                         tab = { selectedTab },
                         choosing = { bookState != BookState.Open },
+                        mouseTip = { mouseTip.showing },
                     )
                 }
                 AttachmentPanel(id = TOUR_CARD_ID) {
@@ -1346,6 +1515,10 @@ fun HomeVolume() {
 /** [day] as the Today page heads it — "Wednesday, 28 October", "10月28日 星期三". */
 internal fun dateHeading(day: LocalDate, strings: AppStrings): String =
     strings.date(R.string.date_heading_pattern, day)
+
+/** Which of its [count] sheets [sheet] is, after the date — "Page 1/2" — or none for a day of one. */
+internal fun sheetHeading(sheet: Int, count: Int, strings: AppStrings): String? =
+    if (count > 1) strings.format(R.string.page_sheet, sheet + 1, count) else null
 
 private enum class BookState {
     /** The shelf of small diaries, waiting for a pick. */
@@ -1460,8 +1633,12 @@ private const val PROMPT_HALF_HEIGHT = 0.05f
 
 /**
  * The open book's centre and footprint, in meters. The panels are laid out around this box.
+ *
+ * In meters from the volume's centre, and the scene (book, title, shelf) is placed here. It depends
+ * on the volume's height (the manifest's defaultsize): a shorter volume moves it down by half the
+ * difference, so the top stays where it is. TITLE_START_CENTER moves with it.
  */
-private val BOOK_CENTER = Vector3(0f, -0.15f, 0f)
+private val BOOK_CENTER = Vector3(0f, -0.19f, 0f)
 
 // The open book's footprint as seen from the front, padded a little so the panels clear it.
 // Width: 0.82 m of pages plus the index tabs sticking out of the right edge.

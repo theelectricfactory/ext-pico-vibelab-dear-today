@@ -11,10 +11,17 @@
         android:strokeWidth="2.66667"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
-    <path
-        android:pathData="M26.6666 5.33301V14.6663H17.3333"
-        android:strokeColor="@android:color/white"
-        android:strokeWidth="2.66667"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    <!-- The arrowhead, turned 20° clockwise about its tip, where the circle starts, so it points
+         along the circle. -->
+    <group
+        android:pivotX="26.6666"
+        android:pivotY="14.6663"
+        android:rotation="20">
+        <path
+            android:pathData="M26.6666 5.33301V14.6663H17.3333"
+            android:strokeColor="@android:color/white"
+            android:strokeWidth="2.66667"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
 </vector>

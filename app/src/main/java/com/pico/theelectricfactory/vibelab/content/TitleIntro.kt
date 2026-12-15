@@ -32,8 +32,11 @@ import org.json.JSONObject
 /** How much larger than in the scene the title starts. */
 const val TITLE_START_GROWTH = 1.8f
 
-/** Where the middle of the title starts, in meters from the volume's centre. */
-private val TITLE_START_CENTER = Vector3(0f, 0.05f, 0f)
+/**
+ * Where the middle of the title starts, in meters from the volume's centre — moved with BOOK_CENTER
+ * (HomeVolume.kt) whenever the manifest's volume height changes.
+ */
+private val TITLE_START_CENTER = Vector3(0f, 0.01f, 0f)
 
 /** How the title is turned while it is large, in degrees; it turns to the scene's own as it shrinks. */
 private val TITLE_START_TURN = EulerAngles(0f, 0f, 0f)

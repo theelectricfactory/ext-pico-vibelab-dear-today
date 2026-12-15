@@ -3,6 +3,7 @@ package com.pico.theelectricfactory.vibelab.content
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,8 +20,8 @@ import kotlin.random.Random
  * place on the paper whatever the panel's size or the device's density. [y] runs down a page (0..1).
  * [x] runs across **the whole spread**: 0..1 is the left page and 1..2 the right one, the spine at 1
  * — which is what lets a block be dragged from one page onto the other. Its [side] is whichever page
- * holds its centre. Each block keeps its own [handwriting], [ink] and [size]: changing them on the
- * Write panel restyles the selected block only.
+ * holds its centre. Each block keeps its own [handwriting], [ink], [size] and [alignment]: changing
+ * them on the Write panel restyles the selected block only.
  */
 internal data class TextBlock(
     val id: Int,
@@ -32,10 +33,27 @@ internal data class TextBlock(
     val size: TextSize,
     /** Clockwise, in degrees, about the block's centre. */
     val rotation: Float = 0f,
+    /** As a fraction of a page's width, unless [autoWidth]. Its height follows what is written. */
+    val width: Float = TEXT_BLOCK_WIDTH,
+    val alignment: TextAlignment = TextAlignment.Left,
+    /**
+     * As wide as its longest line, out to the edge of its page and wrapping there — so it starts
+     * where it was tapped, and fits the room wherever it is moved. A new block is; its width handle
+     * fixes it at [width].
+     */
+    val autoWidth: Boolean = false,
 ) {
+    /** The most it is laid out across: its own [width], or for an [autoWidth] block its page's edge. */
+    val maxWidth: Float
+        get() = if (autoWidth) maxOf(TEXT_BLOCK_MIN_WIDTH, pageEnd(x) - x) else width
+
+    /** An [autoWidth] block never crosses the spine by its width, so its left edge tells. */
     val side: PageSide
-        get() = if (x + TEXT_BLOCK_WIDTH / 2 < 1f) PageSide.Left else PageSide.Right
+        get() = if (x + (if (autoWidth) 0f else width / 2) < 1f) PageSide.Left else PageSide.Right
 }
+
+/** The right edge of the page [x] is on, across the spread. */
+private fun pageEnd(x: Float): Float = if (x < 1f) 1f else SPREAD_WIDTH
 
 /**
  * One line drawn on the spread: the points the ray passed through, and the ink, nib and medium it
@@ -80,8 +98,8 @@ private const val ERASER_REACH = 0.02f
 
 /**
  * A sticker stuck on the spread. Its top-left corner is at ([x], [y]) in the same spread
- * coordinates as a [TextBlock], it is [STICKER_SIZE] of a page wide, square on the paper, and
- * turned [rotation] degrees clockwise about its centre.
+ * coordinates as a [TextBlock], it is [size] wide, square on the paper, and turned [rotation]
+ * degrees clockwise about its centre.
  */
 internal data class PlacedSticker(
     val id: Int,
@@ -89,21 +107,24 @@ internal data class PlacedSticker(
     val x: Float,
     val y: Float,
     val rotation: Float = 0f,
+    val size: StickerSize = StickerSize.M,
 ) {
+    /** How wide it is, as a fraction of a page's width. */
+    val width: Float
+        get() = size.widthFraction
+
+    /** How tall it is, as a fraction of a page's height. */
+    val height: Float
+        get() = size.heightFraction
+
     /** The page holding the sticker's centre. */
     val side: PageSide
-        get() = if (x + STICKER_SIZE / 2 < 1f) PageSide.Left else PageSide.Right
+        get() = if (x + width / 2 < 1f) PageSide.Left else PageSide.Right
 
     /** The sticker's centre on its [side], as fractions of that page. */
     val centerOnPage: Offset
-        get() = Offset(x + STICKER_SIZE / 2 - side.spreadOffset, y + STICKER_HEIGHT / 2)
+        get() = Offset(x + width / 2 - side.spreadOffset, y + height / 2)
 }
-
-/** How wide a stuck sticker is, as a fraction of a page's width. */
-internal const val STICKER_SIZE = 0.22f
-
-/** A sticker's height as a fraction of a page's height: it is square on the paper. */
-internal const val STICKER_HEIGHT = STICKER_SIZE * PAGE_WIDTH_METERS / PAGE_HEIGHT_METERS
 
 /**
  * One of the user's photos, mounted on the spread. Its top-left corner is at ([x], [y]) in the same
@@ -174,8 +195,14 @@ private const val NEW_PHOTO_TILT = 3f
 /** How many steps Undo can go back. */
 private const val UNDO_DEPTH = 50
 
-/** How much of the page's width a text block takes. It grows downwards as it is written. */
+/**
+ * How much of the page's width a text block saved before blocks had a width of their own takes. A
+ * new block is as wide as what is written in it ([TextBlock.autoWidth]); its width handle fixes it.
+ */
 internal const val TEXT_BLOCK_WIDTH = 0.8f
+
+/** The narrowest a text block can be made, as a fraction of a page's width. */
+private const val TEXT_BLOCK_MIN_WIDTH = 0.2f
 
 /** The open spread is two pages wide, in page fractions. */
 private const val SPREAD_WIDTH = 2f
@@ -212,10 +239,23 @@ internal class JournalState {
     var handwriting by mutableStateOf(Handwriting.Print)
         private set
 
+    /** The language picked on the Settings page, which says what hands the Write panel offers. */
+    private var language = AppLanguage.English
+
     var ink by mutableStateOf(Ink.Sepia)
         private set
 
     var textSize by mutableStateOf(TextSize.M)
+        private set
+
+    var textAlignment by mutableStateOf(TextAlignment.Left)
+        private set
+
+    /**
+     * The sizes the selected block would run off the bottom of its page in, which the Write panel
+     * does not offer. The block measures them itself, as it is laid out ([textSizesTooBig]).
+     */
+    var tooBigTextSizes by mutableStateOf(emptySet<TextSize>())
         private set
 
     var nib by mutableStateOf(Nib.M)
@@ -242,6 +282,12 @@ internal class JournalState {
      */
     val erased = mutableStateListOf<InkStroke>()
 
+    /**
+     * The stroke being drawn, in spread coordinates, until it is let go and kept with [addStroke].
+     * Both pages draw it, so a stroke crossing the spine shows on the facing page as it is drawn.
+     */
+    val liveInk = mutableStateListOf<Offset>()
+
     private var nextStrokeId = 1
 
     /**
@@ -255,6 +301,22 @@ internal class JournalState {
     var grabbedRotation by mutableStateOf(0f)
         private set
 
+    /** The size of the sticker in the hand: the one picked, or the lifted sticker's own. */
+    var grabbedSize by mutableStateOf(StickerSize.M)
+        private set
+
+    /**
+     * Where the sticker in the hand would land if let go now — its page, and its centre on it as
+     * fractions of the page — or null while it is over no page. Over a page the pages draw it
+     * themselves ([hoverSpot]); see StickerCarry.kt for why.
+     */
+    var stickerHover by mutableStateOf<Pair<PageSide, Offset>?>(null)
+        private set
+
+    /** The Stickers panel's size: what the next sticker is stuck down at, and the selected one resized to. */
+    var stickerSize by mutableStateOf(StickerSize.M)
+        private set
+
     /**
      * The stuck sticker that has been lifted off the page and is in the hand, if any. It is hidden
      * on the page while away, and either lands somewhere new or comes back.
@@ -265,8 +327,8 @@ internal class JournalState {
     val stickers = mutableStateListOf<PlacedSticker>()
 
     /**
-     * The stickers just stuck down, by id, still coming out of their watercolour bloom — the page
-     * lets each go with [settled] once its bloom has dried (see `PageSticker`).
+     * The stickers just stuck down, by id, still being pressed onto the paper — the page lets each
+     * go with [settled] once it has settled (see `PageSticker`).
      */
     val stuck = mutableStateListOf<Int>()
 
@@ -310,6 +372,14 @@ internal class JournalState {
     var selectedBlockId by mutableStateOf<Int?>(null)
         private set
 
+    /**
+     * Whether the selected block takes the keyboard. A block tapped into being starts typing; an
+     * existing one tapped is only selected, wearing its handles, and a second tap types into it.
+     * Moving or turning it lets go of the keyboard, which would otherwise hide half the page.
+     */
+    var typing by mutableStateOf(false)
+        private set
+
     private var nextBlockId = 1
 
     fun selectTool(next: JournalTool) {
@@ -335,7 +405,11 @@ internal class JournalState {
                     id = nextPhotoId++,
                     file = file,
                     aspect = aspect,
-                    x = PageSide.Right.spreadOffset + (1f - width) / 2 + shift,
+                    // Across the middle of what the panel shows of the page, clear of the ribbon.
+                    x = PageSide.Right.run {
+                        val clear = underRibbon?.endInclusive ?: 0f
+                        spreadOffset + clear + (1f - clear - width) / 2
+                    } + shift,
                     y = NEW_PHOTO_Y - height / 2 + shift,
                     size = photoSize,
                     frame = photoFrame,
@@ -373,13 +447,27 @@ internal class JournalState {
         selectedPhotoId = null
     }
 
-    fun movePhoto(id: Int, dx: Float, dy: Float) = updatePhoto(id) {
-        it.copy(x = it.x + dx, y = it.y + dy).onPaper()
-    }
+    /**
+     * One step of a drag moving a photo, kept on the paper — held apart from [photos] until the
+     * drag ends ([endGesture]); see [moveShift].
+     */
+    fun movePhoto(id: Int, dx: Float, dy: Float) = changePhoto(id) { it.copy(x = it.x + dx, y = it.y + dy).onPaper() }
 
-    /** Turns a photo about its centre — nudged in off an edge its corners would reach past. */
-    fun rotatePhoto(id: Int, degrees: Float) = updatePhoto(id) {
-        it.copy(rotation = turned(it.rotation, degrees)).onPaper()
+    /**
+     * One step of a turn of a photo about its centre — nudged in off an edge its corners would reach
+     * past — held apart from [photos] until the turn ends ([endGesture]); see [moveShift].
+     */
+    fun rotatePhoto(id: Int, degrees: Float) =
+        changePhoto(id) { it.copy(rotation = turned(it.rotation, degrees)).onPaper() }
+
+    /** Photo [id] changed by [change] — from where a gesture under way has got it to — and held. */
+    private fun changePhoto(id: Int, change: (PlacedPhoto) -> PlacedPhoto) {
+        val held = photos.firstOrNull { it.id == id } ?: return
+        endOtherGesture(photo = id)
+        val from = movingPhoto?.let { held.copy(x = it.x, y = it.y, rotation = it.rotation) } ?: held
+        val to = change(from)
+        movingPhoto = to
+        publishShift(to.x - held.x, to.y - held.y, to.rotation - held.rotation)
     }
 
     fun deletePhoto(id: Int) {
@@ -420,10 +508,107 @@ internal class JournalState {
         if (index >= 0) photos[index] = change(photos[index])
     }
 
+    /**
+     * The photo, the text block or the sticker a gesture is moving or turning, as far as it has got
+     * — held here, not in [photos], [textBlocks] or [stickers], until the gesture ends
+     * ([endGesture]) — and [moveShift] and [turnShift], how far that is from where the list has it:
+     * across and down, as fractions of a page, and round, in degrees; and [widthHeld], the width a
+     * text block's width handle has got it to, which only that block reads, as it is laid out.
+     *
+     * **Only the item's own layers read the shifts** (see `shiftedOnPage`, and the turn each page
+     * item takes). A change to the lists recomposes everything on the page and draws it again — the
+     * ink, the writing, every photo — on each of the page's panels: at every step of a drag or a
+     * turn, on a full page, that would be slow, and the panels, drawn one after another, would fall out
+     * of step, the item cut in blocks where they meet. Shifting and turning a layer redraws nothing.
+     */
+    private var movingPhoto: PlacedPhoto? = null
+    private var movingBlock: TextBlock? = null
+    private var movingSticker: PlacedSticker? = null
+    private val moveShift = mutableStateOf(Offset.Zero)
+    private val turnShift = mutableFloatStateOf(0f)
+    private val widthHeld = mutableStateOf<Float?>(null)
+
+    /** How far the gesture under way has moved photo [id] from where [photos] has it. Read as it is drawn. */
+    fun photoShift(id: Int): Offset {
+        val shift = moveShift.value
+        return if (movingPhoto?.id == id) shift else Offset.Zero
+    }
+
+    /** How far the gesture under way has moved text block [id] from where [textBlocks] has it. Read as it is drawn. */
+    fun blockShift(id: Int): Offset {
+        val shift = moveShift.value
+        return if (movingBlock?.id == id) shift else Offset.Zero
+    }
+
+    /**
+     * The width, as a fraction of a page's, the width handle has got text block [id] to — or null,
+     * if it is not being resized. Read as the block is laid out: only it is laid out again.
+     */
+    fun blockWidth(id: Int): Float? {
+        val width = widthHeld.value
+        return if (movingBlock?.id == id) width else null
+    }
+
+    /** How far, in degrees, the turn under way has turned photo [id] past its [PlacedPhoto.rotation]. Read as it is drawn. */
+    fun photoTurn(id: Int): Float {
+        val turn = turnShift.floatValue
+        return if (movingPhoto?.id == id) turn else 0f
+    }
+
+    /** How far, in degrees, the turn under way has turned text block [id] past its [TextBlock.rotation]. Read as it is drawn. */
+    fun blockTurn(id: Int): Float {
+        val turn = turnShift.floatValue
+        return if (movingBlock?.id == id) turn else 0f
+    }
+
+    /** How far, in degrees, the turn under way has turned sticker [id] past its [PlacedSticker.rotation]. Read as it is drawn. */
+    fun stickerTurn(id: Int): Float {
+        val turn = turnShift.floatValue
+        return if (movingSticker?.id == id) turn else 0f
+    }
+
+    /** A gesture moving or turning a photo, a text block or a sticker has ended: where it got to goes into its list. */
+    fun endGesture() {
+        movingPhoto?.let { moved ->
+            updatePhoto(moved.id) { it.copy(x = moved.x, y = moved.y, rotation = moved.rotation).onPaper() }
+        }
+        movingBlock?.let { moved ->
+            update(moved.id) { it.copy(x = moved.x, y = moved.y, rotation = moved.rotation, width = moved.width) }
+        }
+        movingSticker?.let { moved -> updateSticker(moved.id) { it.copy(rotation = moved.rotation) } }
+        dropGesture()
+    }
+
+    /** Ends a gesture held on any item but the one named — a new gesture is starting on that. */
+    private fun endOtherGesture(photo: Int? = null, block: Int? = null, sticker: Int? = null) {
+        if (
+            movingPhoto.let { it != null && it.id != photo } ||
+                movingBlock.let { it != null && it.id != block } ||
+                movingSticker.let { it != null && it.id != sticker }
+        ) {
+            endGesture()
+        }
+    }
+
+    private fun publishShift(dx: Float, dy: Float, turn: Float) {
+        moveShift.value = Offset(dx, dy)
+        turnShift.floatValue = turn
+    }
+
+    /** Forgets a gesture under way: the pages it was on have been replaced. */
+    private fun dropGesture() {
+        movingPhoto = null
+        movingBlock = null
+        movingSticker = null
+        publishShift(0f, 0f, 0f)
+        widthHeld.value = null
+    }
+
     /** A sticker has been picked up off the sheet and is being carried. */
     fun startCarrying(sticker: Sticker) {
         grabbedSticker = sticker
         grabbedRotation = 0f
+        grabbedSize = stickerSize
         selectedStickerId = null
     }
 
@@ -432,8 +617,9 @@ internal class JournalState {
         val placed = stickers.firstOrNull { it.id == id } ?: return
         grabbedSticker = placed.sticker
         grabbedRotation = placed.rotation
+        grabbedSize = placed.size
         liftedStickerId = id
-        selectedStickerId = id
+        selectStickerQuietly(placed)
     }
 
     /**
@@ -443,14 +629,30 @@ internal class JournalState {
     fun stopCarrying() {
         grabbedSticker = null
         liftedStickerId = null
+        stickerHover = null
     }
+
+    /** The sticker in the hand is over [over]'s page and spot — or over none, if null. */
+    fun hoverSticker(over: Pair<PageSide, Offset>?) {
+        stickerHover = over
+    }
+
+    /**
+     * The top-left corner, in spread coordinates, of the sticker in the hand as it would land if let
+     * go now — kept on the paper as [placeSticker] keeps it — or null while it is over no page.
+     */
+    val hoverSpot: Offset?
+        get() =
+            stickerHover?.let { (side, at) ->
+                Offset(stickerLeft(side, at.x, grabbedSize), stickerTop(at.y, grabbedSize))
+            }
 
     /** The lifted sticker lands on [side] with its centre at ([x], [y]), fractions of that page. */
     fun dropLiftedSticker(side: PageSide, x: Float, y: Float) {
         val id = liftedStickerId ?: return
         checkpoint()
         updateSticker(id) {
-            it.copy(x = side.spreadOffset + stickerLeft(x), y = stickerTop(y))
+            it.copy(x = stickerLeft(side, x, it.size), y = stickerTop(y, it.size))
         }
         stuck.add(id)
         onSound(Sfx.Stick)
@@ -466,8 +668,9 @@ internal class JournalState {
             PlacedSticker(
                 id = nextStickerId++,
                 sticker = sticker,
-                x = side.spreadOffset + stickerLeft(x),
-                y = stickerTop(y),
+                x = stickerLeft(side, x, stickerSize),
+                y = stickerTop(y, stickerSize),
+                size = stickerSize,
             )
         stickers.add(placed)
         stuck.add(placed.id)
@@ -475,7 +678,7 @@ internal class JournalState {
         onSound(Sfx.Stick)
     }
 
-    /** Sticker [id]'s bloom has dried: it sits on the page like any other from now on. */
+    /** Sticker [id] has been pressed down: it sits on the page like any other from now on. */
     fun settled(id: Int) {
         stuck.remove(id)
     }
@@ -494,19 +697,55 @@ internal class JournalState {
         selectSticker(id)
     }
 
-    /** The same for a text block tapped with another tool: the Write tool, with the block selected. */
+    /**
+     * A tap on a text block, with any tool: the Write tool, with the block selected. A tap on the
+     * block already selected types into it.
+     */
     fun pickBlock(id: Int) {
         if (tool != JournalTool.Write) selectTool(JournalTool.Write)
-        select(id)
+        if (selectedBlockId == id) typing = true else select(id)
     }
 
+    /** Selecting a sticker also shows its own size on the Stickers panel. */
     fun selectSticker(id: Int) {
+        val placed = stickers.firstOrNull { it.id == id } ?: return
         if (selectedStickerId != id) onSound(Sfx.Select)
-        selectedStickerId = id
+        selectStickerQuietly(placed)
     }
 
-    fun rotateSticker(id: Int, degrees: Float) = updateSticker(id) {
-        it.copy(rotation = turned(it.rotation, degrees))
+    private fun selectStickerQuietly(placed: PlacedSticker) {
+        selectedStickerId = placed.id
+        stickerSize = placed.size
+    }
+
+    /** The size for the next sticker — and the selected one, grown or shrunk about its centre. */
+    fun selectStickerSize(next: StickerSize) {
+        stickerSize = next
+        val id = selectedStickerId ?: return
+        val before = stickers.firstOrNull { it.id == id } ?: return
+        if (before.size == next) return
+        checkpoint()
+        val side = before.side
+        val centre = before.centerOnPage
+        updateSticker(id) {
+            it.copy(
+                size = next,
+                x = stickerLeft(side, centre.x, next),
+                y = stickerTop(centre.y, next),
+            )
+        }
+    }
+
+    /**
+     * One step of a turn of a sticker about its centre — held apart from [stickers] until the turn
+     * ends ([endGesture]); see [moveShift].
+     */
+    fun rotateSticker(id: Int, degrees: Float) {
+        val held = stickers.firstOrNull { it.id == id } ?: return
+        endOtherGesture(sticker = id)
+        val to = held.copy(rotation = turned(movingSticker?.rotation ?: held.rotation, degrees))
+        movingSticker = to
+        publishShift(0f, 0f, to.rotation - held.rotation)
     }
 
     fun deleteSticker(id: Int) {
@@ -523,6 +762,21 @@ internal class JournalState {
     fun selectHandwriting(next: Handwriting) {
         handwriting = next
         updateSelected { it.copy(handwriting = next) }
+    }
+
+    /**
+     * A new language picked: the pen goes to its own hand if the language does not offer the one it
+     * holds. A block selected keeps its hand until it is let go ([deselect]); what is written stays
+     * in the hand it was written in.
+     */
+    fun selectLanguage(next: AppLanguage) {
+        language = next
+        if (selectedBlockId == null) fitHandwriting()
+    }
+
+    /** Back to the language's own hand if the pen holds one the Write panel does not offer in it. */
+    private fun fitHandwriting() {
+        if (handwriting !in Handwriting.offeredIn(language)) handwriting = Handwriting.defaultIn(language)
     }
 
     /** A colour picked is for drawing with: it puts the eraser down, back to the nib it had. */
@@ -547,8 +801,8 @@ internal class JournalState {
     }
 
     /**
-     * Keeps a finished stroke drawn on [side]. Its points arrive as fractions of that page and are
-     * stored in spread coordinates.
+     * Keeps a finished stroke drawn on [side]. Its points arrive as fractions of that page — past its
+     * edge where it ran on over the spine — and are stored in spread coordinates.
      */
     fun addStroke(side: PageSide, pagePoints: List<Offset>) {
         if (pagePoints.isEmpty()) return
@@ -602,8 +856,9 @@ internal class JournalState {
         if (history.size > UNDO_DEPTH) history.removeFirst()
     }
 
-    /** Puts the pages back as they were before the last change. */
-    fun undo() {
+    /** Puts the pages back as they were before the last change; true if that changed the ink. */
+    fun undo(): Boolean {
+        dropGesture()
         val now = snapshot()
         while (history.isNotEmpty()) {
             val previous = history.removeLast()
@@ -619,8 +874,9 @@ internal class JournalState {
             if (stickers.none { it.id == selectedStickerId }) selectedStickerId = null
             if (textBlocks.none { it.id == selectedBlockId }) selectedBlockId = null
             if (photos.none { it.id == selectedPhotoId }) selectedPhotoId = null
-            return
+            return previous.strokes != now.strokes
         }
+        return false
     }
 
     private fun snapshot() =
@@ -639,10 +895,21 @@ internal class JournalState {
         )
 
     /**
-     * Puts [pages] — another day's — on the spread in place of what is there. Nothing stays selected,
-     * and Undo starts afresh: it never reaches back into the day before.
+     * Whether anything is on the page [side] — writing, a stroke that reaches onto it, a sticker or a
+     * photo whose centre is on it. A text block started and left empty is nothing yet.
+     */
+    fun hasContentOn(side: PageSide): Boolean =
+        textBlocks.any { it.side == side && it.text.isNotBlank() } ||
+            strokes.any { stroke -> stroke.points.any { (if (it.x < 1f) PageSide.Left else PageSide.Right) == side } } ||
+            stickers.any { it.side == side } ||
+            photos.any { it.side == side }
+
+    /**
+     * Puts [pages] — another day's, or another sheet's — on the spread in place of what is there.
+     * Nothing stays selected, and Undo starts afresh: it never reaches back into another page.
      */
     fun open(pages: PagesSnapshot) {
+        dropGesture()
         selectedBlockId = null
         selectedStickerId = null
         history.clear()
@@ -666,8 +933,22 @@ internal class JournalState {
     }
 
     fun selectTextSize(next: TextSize) {
+        if (selectedBlockId != null && next in tooBigTextSizes) return
         textSize = next
         updateSelected { it.copy(size = next) }
+    }
+
+    /** The selected block, measured: in these sizes it would run off the bottom of its page. */
+    fun textSizesTooBig(id: Int, sizes: Set<TextSize>) {
+        if (selectedBlockId == id) tooBigTextSizes = sizes
+    }
+
+    /** A key refused, as what it would write would run off the bottom of the page. */
+    fun refuseWriting() = onSound(Sfx.Limit)
+
+    fun selectTextAlignment(next: TextAlignment) {
+        textAlignment = next
+        updateSelected { it.copy(alignment = next) }
     }
 
     /**
@@ -684,49 +965,136 @@ internal class JournalState {
         val block =
             TextBlock(
                 id = nextBlockId++,
-                // Kept on the tapped page: a block starting by the spine does not straddle it.
-                x = side.spreadOffset + x.coerceIn(0f, 1f - TEXT_BLOCK_WIDTH),
+                // Where it was tapped, with room for its narrowest on the tapped page: a block
+                // starting by the spine does not straddle it.
+                x = side.spreadOffset + x.coerceIn(0f, 1f - TEXT_BLOCK_MIN_WIDTH),
                 y = y.coerceIn(0f, TEXT_BLOCK_MAX_Y),
                 text = "",
                 handwriting = handwriting,
                 ink = ink,
                 size = textSize,
+                alignment = textAlignment,
+                autoWidth = true,
             )
         textBlocks.add(block)
         selectedBlockId = block.id
+        typing = true
         onSound(Sfx.Write)
     }
 
-    /** Selecting a block also shows its own hand, ink and size on the Write panel. */
+    /**
+     * Selecting a block also shows its own hand, ink, size and alignment on the Write panel. It is
+     * selected only, without the keyboard: see [typing].
+     */
     fun select(id: Int) {
         if (selectedBlockId == id) return
         deselect()
         val block = textBlocks.firstOrNull { it.id == id } ?: return
         checkpoint()
         selectedBlockId = id
+        typing = false
         onSound(Sfx.Select)
         handwriting = block.handwriting
         ink = block.ink
         textSize = block.size
+        textAlignment = block.alignment
     }
 
     fun editText(id: Int, text: String) = update(id) { it.copy(text = text) }
 
     /**
-     * Moves a block by a fraction of a page, keeping it on the paper — anywhere across the spread,
-     * so it can cross the spine onto the other page.
+     * What is typed into an [TextBlock.autoWidth] block has wrapped at its page's edge: the width
+     * it reached is now its own, kept wherever it is moved, until its width handle changes it.
      */
-    fun moveBlock(id: Int, dx: Float, dy: Float) = update(id) {
-        it.copy(
-            x = (it.x + dx).coerceIn(0f, SPREAD_WIDTH - TEXT_BLOCK_WIDTH),
-            y = (it.y + dy).coerceIn(0f, TEXT_BLOCK_MAX_Y),
+    fun fillWidth(id: Int) = update(id) {
+        if (it.autoWidth) it.copy(width = it.maxWidth, autoWidth = false) else it
+    }
+
+    /** A move, a turn or a change of width starting: one step for Undo, and the keyboard goes. */
+    fun startBlockGesture() {
+        checkpoint()
+        typing = false
+    }
+
+    /**
+     * Moves a block by a fraction of a page, keeping it on the paper — anywhere across the spread,
+     * so it can cross the spine onto the other page. An [TextBlock.autoWidth] block keeps room for
+     * its narrowest and goes on growing into the room it is moved into, until it is moved so near
+     * the page's edge that its writing — [shownWidth] of a page wide, as laid out — would wrap: it
+     * then keeps that width, like a block whose width was set.
+     *
+     * Held apart from [textBlocks] until the drag ends ([endGesture]; see [moveShift]) — except the
+     * step that fixes its width, which lays it out again and so goes into the list at once.
+     */
+    fun moveBlock(id: Int, dx: Float, dy: Float, height: Float = 0f, shownWidth: Float = 0f) =
+        changeBlock(id) { it.movedBy(dx, dy, height, shownWidth) }
+
+    /** Block [id] changed by [change] — from where a gesture under way has got it to — and held. */
+    private fun changeBlock(id: Int, change: (TextBlock) -> TextBlock) {
+        val held = textBlocks.firstOrNull { it.id == id } ?: return
+        endOtherGesture(block = id)
+        val from = movingBlock?.let { held.copy(x = it.x, y = it.y, rotation = it.rotation, width = it.width) } ?: held
+        val to = change(from)
+        // A block that stops fitting its writing — moved near the edge, or given a width — is laid
+        // out anew, its controls too: into the list at once, as it happens once a gesture.
+        if (to.autoWidth != held.autoWidth) {
+            dropGesture()
+            update(id) { to }
+            return
+        }
+        movingBlock = to
+        publishShift(to.x - held.x, to.y - held.y, to.rotation - held.rotation)
+        widthHeld.value = to.width.takeIf { it != held.width }
+    }
+
+    /** This block moved by ([dx], [dy]), kept on the paper — see [moveBlock]. */
+    private fun TextBlock.movedBy(dx: Float, dy: Float, height: Float, shownWidth: Float): TextBlock {
+        val narrowest = if (autoWidth) TEXT_BLOCK_MIN_WIDTH else width
+        val x = (this.x + dx).coerceIn(0f, SPREAD_WIDTH - narrowest)
+        // An [TextBlock.autoWidth] block moved so near the page's edge that its writing would wrap
+        // keeps the width it has: moving it never lays its lines out again.
+        val fixed = autoWidth && text.isNotEmpty() && shownWidth > 0f && pageEnd(x) - x < shownWidth
+        return copy(
+            x = if (fixed) x.coerceAtMost(SPREAD_WIDTH - shownWidth) else x,
+            // Its bottom no lower than the page's: [height] is how tall it is, of the page.
+            y = (y + dy).coerceIn(0f, minOf(TEXT_BLOCK_MAX_Y, 1f - height).coerceAtLeast(0f)),
+            width = if (fixed) shownWidth else width,
+            autoWidth = autoWidth && !fixed,
         )
     }
 
-    /** Turns a block by [degrees] about its centre, kept within ±180°. */
-    fun rotateBlock(id: Int, degrees: Float) = update(id) {
-        it.copy(rotation = turned(it.rotation, degrees))
+    /**
+     * Widens a block by [dw] of a page's width (narrows it, below zero), from its left edge out to
+     * the edge of the page it starts on, and no narrower than [TEXT_BLOCK_MIN_WIDTH]. A block that
+     * already reaches past that edge — moved across the spine — can be narrowed, not widened. An
+     * [TextBlock.autoWidth] block is fixed by it, starting from [shownWidth], how wide it is laid out.
+     *
+     * A turned block turns about its centre, which moves as it widens: it is moved back by as much,
+     * so its left edge stays where it is on the paper. [pageAspect] is the page's width over its
+     * height, which that takes to turn a step across the page into a step down it.
+     *
+     * Held apart from [textBlocks] until the drag ends ([endGesture]; see [moveShift]) — except the
+     * first step on an [TextBlock.autoWidth] block, which fixes its width.
+     */
+    fun resizeBlock(id: Int, dw: Float, shownWidth: Float, pageAspect: Float) = changeBlock(id) {
+        val from = if (it.autoWidth) shownWidth else it.width
+        val widest = maxOf(TEXT_BLOCK_MIN_WIDTH, pageEnd(it.x) - it.x, from)
+        val width = (from + dw).coerceIn(TEXT_BLOCK_MIN_WIDTH, widest)
+        val half = (width - from) / 2
+        val turn = Math.toRadians(it.rotation.toDouble())
+        it.copy(
+            width = width,
+            autoWidth = false,
+            x = (it.x + half * (cos(turn).toFloat() - 1f)).coerceIn(0f, SPREAD_WIDTH - width),
+            y = (it.y + half * sin(turn).toFloat() * pageAspect).coerceIn(0f, TEXT_BLOCK_MAX_Y),
+        )
     }
+
+    /**
+     * Turns a block by [degrees] about its centre, kept within ±180° — held apart from [textBlocks]
+     * until the turn ends ([endGesture]); see [moveShift].
+     */
+    fun rotateBlock(id: Int, degrees: Float) = changeBlock(id) { it.copy(rotation = turned(it.rotation, degrees)) }
 
     fun delete(id: Int) {
         checkpoint()
@@ -737,7 +1105,11 @@ internal class JournalState {
     fun deselect() {
         val id = selectedBlockId ?: return
         selectedBlockId = null
+        typing = false
+        tooBigTextSizes = emptySet()
         textBlocks.removeAll { it.id == id && it.text.isBlank() }
+        // An old block in a hand this language does not offer brought it up on the pen: not for the next.
+        fitHandwriting()
     }
 
     private fun updateSelected(change: (TextBlock) -> TextBlock) {
@@ -789,9 +1161,14 @@ private fun InkStroke.distanceTo(at: Offset): Float {
     return best
 }
 
-/** A sticker's left edge, as a fraction of its page, for its centre at [centerX]: kept on the paper. */
-private fun stickerLeft(centerX: Float) = (centerX - STICKER_SIZE / 2).coerceIn(0f, 1f - STICKER_SIZE)
+/**
+ * A [size] sticker's left edge, in spread coordinates, for its centre at [centerX] on [side] (a
+ * fraction of that page): kept on the paper. Only the spread's outer edges hold it, as they hold a
+ * photo — across the spine it shows half on each page, so carried over the gutter it never jumps.
+ */
+private fun stickerLeft(side: PageSide, centerX: Float, size: StickerSize) =
+    (side.spreadOffset + centerX - size.widthFraction / 2).coerceIn(0f, SPREAD_WIDTH - size.widthFraction)
 
-/** A sticker's top edge for its centre at [centerY]: kept on the paper. */
-private fun stickerTop(centerY: Float) =
-    (centerY - STICKER_HEIGHT / 2).coerceIn(0f, 1f - STICKER_HEIGHT)
+/** A [size] sticker's top edge for its centre at [centerY]: kept on the paper. */
+private fun stickerTop(centerY: Float, size: StickerSize) =
+    (centerY - size.heightFraction / 2).coerceIn(0f, 1f - size.heightFraction)

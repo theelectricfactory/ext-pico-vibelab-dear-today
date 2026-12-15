@@ -10,27 +10,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
 /**
- * The watercolour bloom the picked diary grows out of (one of its entrances, see DiaryEntrance.kt):
+ * The watercolour bloom the picked diary grows out of (its entrance, with the pages writing in):
  * a stain of the diary's colour spreading over the paper-plane under the book as [spread] runs
  * 0 → 1, then lifting off as [dry] runs 0 → 1 — both read at draw time. Hung under the book on a
  * see-through panel, it takes no input.
  *
- * Drawn from its [baked] maps ([BakedWatercolourBloom]) when the cover's are ready as it starts, and
- * worked out whole ([WatercolourBloom]) when they are not — chosen as it starts, so one bloom never
- * changes from one to the other halfway.
+ * Drawn from its [baked] maps ([BakedWatercolourBloom], made off the main thread) when the cover's are
+ * ready as it starts, and worked out whole ([WatercolourBloom], only made if it comes to that) when
+ * they are not — chosen as it starts, so one bloom never changes from one to the other halfway.
  */
 @Composable
 internal fun InkBloomPanel(
     spread: () -> Float,
     dry: () -> Float,
     cover: DiaryCover?,
-    baked: (seed: Float) -> BakedBloom?,
+    baked: (seed: Float) -> BakedWatercolourBloom?,
 ) {
-    val live = remember { WatercolourBloom() }
+    val live = remember { lazy { WatercolourBloom() } }
     val tint = remember(cover) { bloomTint(cover) }
     val seed = remember(cover) { bloomSeed(cover) }
-    val maps = baked(seed)
-    val bakedBloom = remember(maps) { maps?.let { BakedWatercolourBloom(it) } }
+    val bakedBloom = baked(seed)
     val choice = remember { BloomChoice() }
     Spacer(
         modifier =
@@ -44,13 +43,18 @@ internal fun InkBloomPanel(
                     choice.started = true
                     choice.baked = bakedBloom
                 }
+                // Only as far as it can have reached: past that it is clear, and every pixel left
+                // out is one the shader is not run for.
+                val reach = bloomReach(size, at)
+                if (reach.isEmpty) return@drawBehind
                 val chosen = choice.baked
                 if (chosen != null) {
                     chosen.update(size, density, at, dry(), tint)
-                    drawRect(chosen.brush)
+                    drawRect(chosen.brush, topLeft = reach.topLeft, size = reach.size)
                 } else {
-                    live.update(size, density, at, dry(), tint, seed)
-                    drawRect(live.brush)
+                    val whole = live.value
+                    whole.update(size, density, at, dry(), tint, seed)
+                    drawRect(whole.brush, topLeft = reach.topLeft, size = reach.size)
                 }
             }
     )

@@ -12,10 +12,11 @@ import com.pico.theelectricfactory.vibelab.R
 
 /**
  * The panel right of the book. Its content follows the tool picked in the dock: handwriting, text
- * size and ink for Write; ink, medium, nib and eraser for Draw; sticker themes for Stickers; for Photos,
- * the headset's photos to pick one from (PhotoGallery.kt) and the frame and size it is mounted in. It is always
- * as tall as the tallest of them — every tool, every sticker sheet — so its top edge stays where it
- * is whichever is showing (see [TallestOf]).
+ * size and ink for Write; medium, nib, ink and eraser for Draw; the sticker sheets and the size a
+ * sticker is stuck at for Stickers; for Photos, the headset's photos to pick one from
+ * (PhotoGallery.kt) and the frame and size it is mounted in. It is always as tall as the tallest of
+ * them — every tool — so its top edge stays where it is whichever is showing (see [TallestOf]).
+ * Every sticker sheet holds as many stickers, so one of them stands for all.
  *
  * Content only — the look comes from `PanelStyle.kt`. State lives in [HomeVolume].
  */
@@ -26,6 +27,9 @@ internal fun ToolPanel(
     onHandwriting: (Handwriting) -> Unit,
     textSize: TextSize,
     onTextSize: (TextSize) -> Unit,
+    tooBigTextSizes: Set<TextSize>,
+    textAlignment: TextAlignment,
+    onTextAlignment: (TextAlignment) -> Unit,
     ink: Ink,
     onInk: (Ink) -> Unit,
     medium: Medium,
@@ -37,6 +41,8 @@ internal fun ToolPanel(
     stickerTheme: StickerTheme,
     onStickerTheme: (StickerTheme) -> Unit,
     grabbedSticker: Sticker?,
+    stickerSize: StickerSize,
+    onStickerSize: (StickerSize) -> Unit,
     onStickerDragStart: (Sticker, fromPanelCenter: Offset) -> Unit,
     onStickerDrag: (Offset3D) -> Unit,
     onStickerDragEnd: (cancelled: Boolean) -> Unit,
@@ -61,6 +67,9 @@ internal fun ToolPanel(
                 onHandwriting = onHandwriting,
                 textSize = textSize,
                 onTextSize = onTextSize,
+                tooBigTextSizes = tooBigTextSizes,
+                textAlignment = textAlignment,
+                onTextAlignment = onTextAlignment,
                 ink = ink,
                 onInk = onInk,
                 medium = medium,
@@ -72,6 +81,8 @@ internal fun ToolPanel(
                 stickerTheme = view.stickerTheme,
                 onStickerTheme = onStickerTheme,
                 grabbedSticker = grabbedSticker,
+                stickerSize = stickerSize,
+                onStickerSize = onStickerSize,
                 onStickerDragStart = onStickerDragStart,
                 onStickerDrag = onStickerDrag,
                 onStickerDragEnd = onStickerDragEnd,
@@ -94,12 +105,11 @@ internal fun ToolPanel(
 /** One look the panel can have: a tool, and for Stickers, which sheet. */
 private data class ToolView(val tool: JournalTool, val stickerTheme: StickerTheme)
 
-/** Every look the panel can have — the tools, and each sticker sheet — to size it by. */
-private val TOOL_VIEWS =
-    JournalTool.entries.flatMap { tool ->
-        if (tool == JournalTool.Stickers) StickerTheme.entries.map { ToolView(tool, it) }
-        else listOf(ToolView(tool, StickerTheme.entries.first()))
-    }
+/**
+ * The looks the panel is sized by: each tool. The sticker sheets all hold as many stickers, so the
+ * first stands for every one — measuring all of them would decode every sheet's art.
+ */
+private val TOOL_VIEWS = JournalTool.entries.map { ToolView(it, StickerTheme.entries.first()) }
 
 @Composable
 private fun ColumnScope.ToolContent(
@@ -108,6 +118,9 @@ private fun ColumnScope.ToolContent(
     onHandwriting: (Handwriting) -> Unit,
     textSize: TextSize,
     onTextSize: (TextSize) -> Unit,
+    tooBigTextSizes: Set<TextSize>,
+    textAlignment: TextAlignment,
+    onTextAlignment: (TextAlignment) -> Unit,
     ink: Ink,
     onInk: (Ink) -> Unit,
     medium: Medium,
@@ -119,6 +132,8 @@ private fun ColumnScope.ToolContent(
     stickerTheme: StickerTheme,
     onStickerTheme: (StickerTheme) -> Unit,
     grabbedSticker: Sticker?,
+    stickerSize: StickerSize,
+    onStickerSize: (StickerSize) -> Unit,
     onStickerDragStart: (Sticker, fromPanelCenter: Offset) -> Unit,
     onStickerDrag: (Offset3D) -> Unit,
     onStickerDragEnd: (cancelled: Boolean) -> Unit,
@@ -137,7 +152,8 @@ private fun ColumnScope.ToolContent(
     PanelTitle(uiString(tool.label))
     when (tool) {
         JournalTool.Write -> {
-            Handwriting.entries.chunked(2).forEach { pair ->
+            val sample = uiString(R.string.handwriting_sample)
+            Handwriting.offeredIn(LocalAppStrings.current.language).chunked(2).forEach { pair ->
                 PanelRow {
                     pair.forEach { face ->
                         PanelTile(
@@ -145,7 +161,7 @@ private fun ColumnScope.ToolContent(
                             selected = face == handwriting,
                             modifier = Modifier.weight(1f),
                         ) {
-                            HandwritingSample(face.sample, face.fontFamily, face.fontWeight)
+                            HandwritingSample(sample, face.fontFamily, face.fontWeight)
                         }
                     }
                 }
@@ -156,14 +172,25 @@ private fun ColumnScope.ToolContent(
                         sampleSize = size.sampleSize,
                         selected = size == textSize,
                         onClick = { onTextSize(size) },
+                        enabled = size !in tooBigTextSizes,
+                    )
+                }
+            }
+            PanelSpreadRow {
+                TextAlignment.entries.forEach { choice ->
+                    MediumChoice(
+                        glyph = painterResource(choice.glyph),
+                        label = uiString(choice.label),
+                        selected = choice == textAlignment,
+                        onClick = { onTextAlignment(choice) },
                     )
                 }
             }
             PanelDivider()
             InkDots(ink, onInk)
         }
+        // What to draw with, how thick, then in what ink.
         JournalTool.Draw -> {
-            InkRow(ink, onInk)
             PanelEyebrow(uiString(R.string.tool_medium))
             PanelSpreadRow {
                 Medium.entries.forEach { choice ->
@@ -185,6 +212,7 @@ private fun ColumnScope.ToolContent(
                     )
                 }
             }
+            InkRow(ink, onInk)
             PanelCard(
                 onClick = onToggleEraser,
                 selected = erasing,
@@ -199,16 +227,28 @@ private fun ColumnScope.ToolContent(
             }
         }
         JournalTool.Stickers -> {
-            PanelTabTrack {
-                StickerTheme.entries.forEach { theme ->
-                    PanelChip(uiString(theme.label), theme == stickerTheme) { onStickerTheme(theme) }
+            // The sheets, each shown by its icon; the one picked is named over its stickers.
+            StickerTheme.entries.chunked(STICKER_THEME_COLUMNS).forEach { row ->
+                PanelTabTrack(scroll = false) {
+                    row.forEach { theme ->
+                        StickerThemeChip(
+                            art = uiImage(theme.icon.art, STICKER_THEME_SAMPLE),
+                            name = uiString(theme.label),
+                            selected = theme == stickerTheme,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            onStickerTheme(theme)
+                        }
+                    }
+                    repeat(STICKER_THEME_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            PanelEyebrow(uiString(stickerTheme.label))
             stickerTheme.stickers.chunked(STICKER_COLUMNS).forEach { row ->
                 PanelRow {
                     row.forEach { sticker ->
                         StickerTile(
-                            art = painterResource(sticker.art),
+                            art = uiImage(sticker.art, STICKER_THUMBNAIL_SAMPLE),
                             name = uiString(sticker.label),
                             grabbed = sticker == grabbedSticker,
                             onDragStart = { from -> onStickerDragStart(sticker, from) },
@@ -219,6 +259,12 @@ private fun ColumnScope.ToolContent(
                     }
                     // Keep a short last row on the same grid as the full ones.
                     repeat(STICKER_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            PanelEyebrow(uiString(R.string.photo_size))
+            PanelTabTrack(scroll = false) {
+                StickerSize.entries.forEach { size ->
+                    PanelChip(uiString(size.label), size == stickerSize, Modifier.weight(1f)) { onStickerSize(size) }
                 }
             }
         }
@@ -319,5 +365,11 @@ private fun InkDots(ink: Ink, onInk: (Ink) -> Unit) {
     }
 }
 
-/** The sticker sheet's grid, three across as in the design. */
-private const val STICKER_COLUMNS = 3
+/** The sticker sheet's grid: four across, so a sheet of twelve takes three rows. */
+private const val STICKER_COLUMNS = 4
+
+/** The sheets' chips: seven to a row, so fourteen sheets take two. */
+private const val STICKER_THEME_COLUMNS = 7
+
+/** A sheet's chip shows its icon small, so it is decoded at 1/this of its size. */
+private const val STICKER_THEME_SAMPLE = 4

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -28,6 +29,8 @@ private const val KEY_COVER = "cover"
 private const val KEY_RIBBON = "ribbon"
 private const val KEY_GAZE_PEN = "gaze_pen"
 private const val KEY_TOUR_DONE = "tour_done"
+private const val KEY_HINTS_LEARNED = "hints_learned"
+private const val KEY_DRAW_SESSIONS = "draw_sessions"
 private const val KEY_LANGUAGE = "language"
 
 /** The book's paper materials, as named in the export: the sheets and their stacked edges. */
@@ -90,11 +93,11 @@ private const val DEFAULT_EFFECTS_VOLUME = 0.75f
 /**
  * How far a stroke drawn with gaze-pinch goes for the hand's movement (see `PageInkLayer`): from
  * [GAZE_PEN_MIN] to [GAZE_PEN_MAX], the whole of it. After a gaze-pinch the pointer follows the hand,
- * and on the pages a small movement made a long stroke; half of it is easier to steer.
+ * and on the pages a small movement makes a long stroke; a quarter of it, the least, is easiest to steer.
  */
 internal const val GAZE_PEN_MIN = 0.25f
 internal const val GAZE_PEN_MAX = 1f
-private const val DEFAULT_GAZE_PEN = 0.5f
+private const val DEFAULT_GAZE_PEN = GAZE_PEN_MIN
 
 /** An sRGB channel, 0..1, in linear — as the materials take their colours. */
 internal fun linear(srgb: Float): Float =
@@ -191,6 +194,37 @@ internal class DiarySettings(context: Context) {
         private set
 
     /**
+     * The hints under the book whose action has been done once: they are not shown again. "Replay"
+     * on the Settings page forgets them, and so does erasing everything.
+     */
+    var hintsLearned by
+        mutableStateOf(
+            prefs.getStringSet(KEY_HINTS_LEARNED, null).orEmpty()
+                .mapNotNull { name -> Hint.entries.firstOrNull { it.name == name } }
+                .toSet()
+        )
+        private set
+
+    /**
+     * How many drawing sessions have been counted, up to [MOUSE_TIP_SESSIONS]: the first ones bring
+     * up the mouse tip (see [MouseTip]). Forgotten with the hints.
+     */
+    var drawSessions by mutableIntStateOf(prefs.getInt(KEY_DRAW_SESSIONS, 0))
+        private set
+
+    fun countDrawSession() {
+        if (drawSessions >= MOUSE_TIP_SESSIONS) return
+        drawSessions++
+        prefs.edit().putInt(KEY_DRAW_SESSIONS, drawSessions).apply()
+    }
+
+    fun learnHint(hint: Hint) {
+        if (hint in hintsLearned) return
+        hintsLearned = hintsLearned + hint
+        prefs.edit().putStringSet(KEY_HINTS_LEARNED, hintsLearned.map { it.name }.toSet()).apply()
+    }
+
+    /**
      * The language every word is shown in. Until one is picked on the Settings page it follows the
      * device — Chinese for a device in Chinese, English otherwise — at each launch; once picked, it
      * is kept. Erasing the diary keeps it too: it is the app's language, not the diary's.
@@ -215,7 +249,9 @@ internal class DiarySettings(context: Context) {
 
     fun replayTour() {
         tourDone = false
-        prefs.edit().putBoolean(KEY_TOUR_DONE, false).apply()
+        hintsLearned = emptySet()
+        drawSessions = 0
+        prefs.edit().putBoolean(KEY_TOUR_DONE, false).remove(KEY_HINTS_LEARNED).remove(KEY_DRAW_SESSIONS).apply()
     }
 
     /** Back to how the settings first were, forgetting every choice — but the [language]. */
@@ -233,6 +269,8 @@ internal class DiarySettings(context: Context) {
         effectsVolume = DEFAULT_EFFECTS_VOLUME
         gazePen = DEFAULT_GAZE_PEN
         tourDone = false
+        hintsLearned = emptySet()
+        drawSessions = 0
     }
 
     fun selectPaper(colour: PaperColour) {

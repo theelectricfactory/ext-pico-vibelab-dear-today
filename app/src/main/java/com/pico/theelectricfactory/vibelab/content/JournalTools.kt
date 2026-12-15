@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -50,20 +51,44 @@ enum class PhotoSize(val widthFraction: Float, @StringRes val label: Int) {
     L(0.62f, R.string.photo_size_large),
 }
 
+/**
+ * How wide a sticker is on the paper, as a fraction of a page's width; it is square on the paper.
+ * A sticker saved without a size is M. Saved by name, so never rename one.
+ */
+enum class StickerSize(val widthFraction: Float, @StringRes val label: Int) {
+    S(0.15f, R.string.photo_size_small),
+    M(0.22f, R.string.photo_size_medium),
+    L(0.32f, R.string.photo_size_large);
+
+    /** Its height as a fraction of a page's height: square on the paper. */
+    val heightFraction: Float
+        get() = widthFraction * PAGE_WIDTH_METERS / PAGE_HEIGHT_METERS
+}
+
 
 /**
- * The Write panel's hands, two to a row in this order. The last two write Chinese as well as Latin;
- * the first four are Latin only (Chinese in them falls back to the system font). [sample] is the
- * word the panel shows each in — the same in every language: it shows the face, not the language.
- * A text block is saved with its hand's name, so never rename one.
+ * The Write panel's hands, two to a row in this order. The last two [writesChinese] as well as
+ * Latin; the first four are Latin only (Chinese in them falls back to the system font). The panel
+ * offers each language only the hands that write it ([offeredIn]), each shown in the language's
+ * own word (`handwriting_sample`). A text block is saved with its hand's name, so never rename one.
  */
-enum class Handwriting(val fontFamily: FontFamily, val fontWeight: FontWeight, val sample: String = "Today") {
+enum class Handwriting(val fontFamily: FontFamily, val fontWeight: FontWeight, val writesChinese: Boolean = false) {
     Cursive(CursiveFontFamily, FontWeight.Medium),
     Print(PrintFontFamily, FontWeight.Medium),
     Typewriter(TypewriterFontFamily, FontWeight.Normal),
     Marker(MarkerFontFamily, FontWeight.Bold),
-    Kai(KaiFontFamily, FontWeight.Normal, sample = "今天"),
-    Brush(BrushFontFamily, FontWeight.Normal, sample = "今天"),
+    Kai(KaiFontFamily, FontWeight.Normal, writesChinese = true),
+    Brush(BrushFontFamily, FontWeight.Normal, writesChinese = true);
+
+    companion object {
+        /** The hands the Write panel offers in [language]: every one writes English; in Chinese, those that write it. */
+        internal fun offeredIn(language: AppLanguage): List<Handwriting> =
+            if (language == AppLanguage.Chinese) entries.filter { it.writesChinese } else entries
+
+        /** The hand the pen starts in, in [language]. */
+        internal fun defaultIn(language: AppLanguage): Handwriting =
+            if (language == AppLanguage.Chinese) Kai else Print
+    }
 }
 
 /**
@@ -75,6 +100,16 @@ enum class TextSize(val fontSize: TextUnit, val lineHeight: TextUnit, val sample
     M(28.sp, 36.sp, 23.sp),
     L(36.sp, 46.sp, 29.sp),
     XL(46.sp, 58.sp, 36.sp),
+}
+
+/**
+ * Where the lines of a text block sit across its width. A text block is saved with its alignment's
+ * name, so never rename one.
+ */
+enum class TextAlignment(@StringRes val label: Int, @DrawableRes val glyph: Int, val align: TextAlign) {
+    Left(R.string.text_align_left, R.drawable.ic_dt_align_left, TextAlign.Left),
+    Center(R.string.text_align_center, R.drawable.ic_dt_align_center, TextAlign.Center),
+    Right(R.string.text_align_right, R.drawable.ic_dt_align_right, TextAlign.Right),
 }
 
 /**
@@ -134,9 +169,12 @@ enum class Medium(
     /**
      * Each stroke is laid as a layer of its own, in the paper and at its opacity, just as it was
      * while it was being painted — so a wash over another shows both, and drying changes nothing.
-     * Each is a pass of the ink shader, so only for a broad medium drawn in few strokes.
+     * Each is a pass of the ink shader over what it reaches (see `StrokeLayer`), so only for a
+     * broad medium drawn in few strokes.
      */
     internal val strokeLayers: Boolean = false,
+    /** How far its colour is pushed from grey, against the ink as picked (1: as picked) — see `pigment`. */
+    internal val saturation: Float = 1f,
 ) {
     Pen(R.string.medium_pen, R.drawable.ic_dt_pen, MediumLoad.Speed, 1f, 1f, PEN_INK_LOOK),
     Pencil(R.string.medium_pencil, R.drawable.ic_dt_pencil, MediumLoad.Even, PENCIL_WIDTH_SCALE, PENCIL_OPACITY, PENCIL_INK_LOOK),
@@ -149,6 +187,7 @@ enum class Medium(
         WATERCOLOUR_OPACITY,
         WATERCOLOUR_INK_LOOK,
         strokeLayers = true,
+        saturation = WATERCOLOUR_SATURATION,
     ),
     Marker(
         R.string.medium_marker,
@@ -177,14 +216,19 @@ internal enum class MediumLoad {
 }
 
 /**
- * One die-cut sticker: every one in the same palette, outline and white die-cut edge. [name] is the key a placed
- * sticker is saved under ("Celestial/Moon", see `JournalStore.kt`) — never change one; [label] is
- * what it is called in the language picked.
+ * One die-cut sticker: every one in the same palette and outline, with the same die-cut edge and
+ * shadow. A Words sticker is drawn in each language (`drawable-nodpi`, `drawable-zh-nodpi`), so its
+ * art is always loaded in the language picked (`uiImage`). [name] is the key a placed sticker is
+ * saved under ("Celestial/Moon", see `JournalStore.kt`) — never change one; [label] is what it is
+ * called in the language picked.
  */
 data class Sticker(val name: String, @DrawableRes val art: Int, @StringRes val label: Int)
 
 /**
- * The sticker sheets. Each sticker's art is one drawable, so swapping it is all a repaint needs.
+ * The sticker sheets, twelve stickers each — the Stickers panel is sized for one sheet, so keep
+ * them twelve. It shows each sheet by its [icon]. A sheet is saved by its constant's name, so never
+ * rename one. A sticker taken off a sheet goes into `RETIRED_STICKERS` (JournalStore.kt), so the days that hold it
+ * still show it.
  */
 enum class StickerTheme(@StringRes val label: Int, val stickers: List<Sticker>) {
     Celestial(
@@ -199,6 +243,9 @@ enum class StickerTheme(@StringRes val label: Int, val stickers: List<Sticker>) 
             Sticker("Sparkle", R.drawable.sticker_celestial_sparkle, R.string.sticker_sparkle),
             Sticker("Planet", R.drawable.sticker_celestial_planet, R.string.sticker_planet),
             Sticker("Constellation", R.drawable.sticker_celestial_constellation, R.string.sticker_constellation),
+            Sticker("Rainbow", R.drawable.sticker_celestial_rainbow, R.string.sticker_rainbow),
+            Sticker("Telescope", R.drawable.sticker_celestial_telescope, R.string.sticker_telescope),
+            Sticker("Snowflake", R.drawable.sticker_celestial_snowflake, R.string.sticker_snowflake),
         ),
     ),
     Botanical(
@@ -213,6 +260,9 @@ enum class StickerTheme(@StringRes val label: Int, val stickers: List<Sticker>) 
             Sticker("Clover", R.drawable.sticker_botanical_clover, R.string.sticker_clover),
             Sticker("Maple Leaf", R.drawable.sticker_botanical_maple, R.string.sticker_maple_leaf),
             Sticker("Ladybug", R.drawable.sticker_botanical_ladybug, R.string.sticker_ladybug),
+            Sticker("Mushroom", R.drawable.sticker_botanical_mushroom, R.string.sticker_mushroom),
+            Sticker("Sunflower", R.drawable.sticker_botanical_sunflower, R.string.sticker_sunflower),
+            Sticker("Bee", R.drawable.sticker_botanical_bee, R.string.sticker_bee),
         ),
     ),
     WaxSeals(
@@ -227,6 +277,9 @@ enum class StickerTheme(@StringRes val label: Int, val stickers: List<Sticker>) 
             Sticker("Clover", R.drawable.sticker_waxseal_clover, R.string.sticker_clover),
             Sticker("Lavender", R.drawable.sticker_waxseal_lavender, R.string.sticker_lavender),
             Sticker("Planet", R.drawable.sticker_waxseal_planet, R.string.sticker_planet),
+            Sticker("Key", R.drawable.sticker_waxseal_key, R.string.sticker_key),
+            Sticker("Feather", R.drawable.sticker_waxseal_feather, R.string.sticker_feather),
+            Sticker("Rose", R.drawable.sticker_waxseal_rose, R.string.sticker_rose),
         ),
     ),
     Ribbons(
@@ -237,12 +290,201 @@ enum class StickerTheme(@StringRes val label: Int, val stickers: List<Sticker>) 
             Sticker("Pennant", R.drawable.sticker_ribbon_pennant, R.string.sticker_pennant),
             Sticker("Ornament", R.drawable.sticker_ribbon_ornament, R.string.sticker_ornament),
             Sticker("Swag", R.drawable.sticker_ribbon_swag, R.string.sticker_swag),
-            Sticker("Wing", R.drawable.sticker_ribbon_wing, R.string.sticker_wing),
+            Sticker("Spool", R.drawable.sticker_ribbon_spool, R.string.sticker_spool),
             Sticker("Rosette", R.drawable.sticker_ribbon_rosette, R.string.sticker_rosette),
             Sticker("Bookmark", R.drawable.sticker_ribbon_bookmark, R.string.sticker_bookmark),
             Sticker("Loop", R.drawable.sticker_ribbon_loop, R.string.sticker_loop),
+            Sticker("Scroll", R.drawable.sticker_ribbon_scroll, R.string.sticker_scroll),
+            Sticker("Heart Ribbon", R.drawable.sticker_ribbon_heart_ribbon, R.string.sticker_heart_ribbon),
+            Sticker("Medal", R.drawable.sticker_ribbon_medal, R.string.sticker_medal),
         ),
     ),
+    Washi(
+        R.string.stickers_washi,
+        listOf(
+            Sticker("Washi Tape", R.drawable.sticker_washi_tape, R.string.sticker_washi_tape),
+            Sticker("Striped Tape", R.drawable.sticker_washi_striped_tape, R.string.sticker_striped_tape),
+            Sticker("Paper Clip", R.drawable.sticker_washi_paper_clip, R.string.sticker_paper_clip),
+            Sticker("Red Pin", R.drawable.sticker_washi_red_pin, R.string.sticker_red_pin),
+            Sticker("Postage Stamp", R.drawable.sticker_washi_stamp, R.string.sticker_stamp),
+            Sticker("Photo Corner", R.drawable.sticker_washi_photo_corner, R.string.sticker_photo_corner),
+            Sticker("Torn Note", R.drawable.sticker_washi_torn_note, R.string.sticker_torn_note),
+            Sticker("Sticky Note", R.drawable.sticker_washi_sticky_note, R.string.sticker_sticky_note),
+            Sticker("Push Pin", R.drawable.sticker_washi_push_pin, R.string.sticker_push_pin),
+            Sticker("Label Tag", R.drawable.sticker_washi_tag, R.string.sticker_tag),
+            Sticker("Envelope", R.drawable.sticker_washi_envelope, R.string.sticker_envelope),
+            Sticker("Snapshot", R.drawable.sticker_washi_polaroid, R.string.sticker_snapshot),
+        ),
+    ),
+    Moods(
+        R.string.stickers_moods,
+        listOf(
+            Sticker("Happy", R.drawable.sticker_mood_happy, R.string.sticker_happy),
+            Sticker("Calm", R.drawable.sticker_mood_calm, R.string.sticker_calm),
+            Sticker("Excited", R.drawable.sticker_mood_excited, R.string.sticker_excited),
+            Sticker("Tired", R.drawable.sticker_mood_tired, R.string.sticker_tired),
+            Sticker("Sad", R.drawable.sticker_mood_sad, R.string.sticker_sad),
+            Sticker("Loved", R.drawable.sticker_mood_loved, R.string.sticker_loved),
+            Sticker("Proud", R.drawable.sticker_mood_proud, R.string.sticker_proud),
+            Sticker("Anxious", R.drawable.sticker_mood_anxious, R.string.sticker_anxious),
+            Sticker("Silly", R.drawable.sticker_mood_silly, R.string.sticker_silly),
+            Sticker("Grateful", R.drawable.sticker_mood_grateful, R.string.sticker_grateful),
+            Sticker("Sick", R.drawable.sticker_mood_sick, R.string.sticker_sick),
+            Sticker("Grumpy", R.drawable.sticker_mood_grumpy, R.string.sticker_grumpy),
+        ),
+    ),
+    Cozy(
+        R.string.stickers_cozy,
+        listOf(
+            Sticker("Coffee", R.drawable.sticker_cozy_coffee, R.string.sticker_coffee),
+            Sticker("Teapot", R.drawable.sticker_cozy_teapot, R.string.sticker_teapot),
+            Sticker("Croissant", R.drawable.sticker_cozy_croissant, R.string.sticker_croissant),
+            Sticker("Candle", R.drawable.sticker_cozy_candle, R.string.sticker_candle),
+            Sticker("Books", R.drawable.sticker_cozy_books, R.string.sticker_books),
+            Sticker("Cookie", R.drawable.sticker_cozy_cookie, R.string.sticker_cookie),
+            Sticker("Slippers", R.drawable.sticker_cozy_slippers, R.string.sticker_slippers),
+            Sticker("Houseplant", R.drawable.sticker_cozy_houseplant, R.string.sticker_houseplant),
+            Sticker("Record Player", R.drawable.sticker_cozy_record_player, R.string.sticker_record_player),
+            Sticker("Fireplace", R.drawable.sticker_cozy_fireplace, R.string.sticker_fireplace),
+            Sticker("Cocoa", R.drawable.sticker_cozy_cocoa, R.string.sticker_cocoa),
+            Sticker("Puzzle", R.drawable.sticker_cozy_puzzle, R.string.sticker_puzzle),
+        ),
+    ),
+    Travel(
+        R.string.stickers_travel,
+        listOf(
+            Sticker("Postmark", R.drawable.sticker_travel_postmark, R.string.sticker_postmark),
+            Sticker("Plane", R.drawable.sticker_travel_plane, R.string.sticker_plane),
+            Sticker("Suitcase", R.drawable.sticker_travel_suitcase, R.string.sticker_suitcase),
+            Sticker("Map Pin", R.drawable.sticker_travel_map_pin, R.string.sticker_map_pin),
+            Sticker("Compass", R.drawable.sticker_travel_compass, R.string.sticker_compass),
+            Sticker("Boarding Pass", R.drawable.sticker_travel_boarding_pass, R.string.sticker_boarding_pass),
+            Sticker("Camera", R.drawable.sticker_travel_camera, R.string.sticker_camera),
+            Sticker("Passport", R.drawable.sticker_travel_passport, R.string.sticker_passport),
+            Sticker("Train", R.drawable.sticker_travel_train, R.string.sticker_train),
+            Sticker("Hot-air Balloon", R.drawable.sticker_travel_balloon, R.string.sticker_balloon),
+            Sticker("Mountain", R.drawable.sticker_travel_mountain, R.string.sticker_mountain),
+            Sticker("Palm Tree", R.drawable.sticker_travel_palm_tree, R.string.sticker_palm_tree),
+        ),
+    ),
+    Critters(
+        R.string.stickers_critters,
+        listOf(
+            Sticker("Cat", R.drawable.sticker_critter_cat, R.string.sticker_cat),
+            Sticker("Fox", R.drawable.sticker_critter_fox, R.string.sticker_fox),
+            Sticker("Bird", R.drawable.sticker_critter_bird, R.string.sticker_bird),
+            Sticker("Hedgehog", R.drawable.sticker_critter_hedgehog, R.string.sticker_hedgehog),
+            Sticker("Bunny", R.drawable.sticker_critter_bunny, R.string.sticker_bunny),
+            Sticker("Owl", R.drawable.sticker_critter_owl, R.string.sticker_owl),
+            Sticker("Dog", R.drawable.sticker_critter_dog, R.string.sticker_dog),
+            Sticker("Frog", R.drawable.sticker_critter_frog, R.string.sticker_frog),
+            Sticker("Snail", R.drawable.sticker_critter_snail, R.string.sticker_snail),
+            Sticker("Bear", R.drawable.sticker_critter_bear, R.string.sticker_bear),
+            Sticker("Duck", R.drawable.sticker_critter_duck, R.string.sticker_duck),
+            Sticker("Whale", R.drawable.sticker_critter_whale, R.string.sticker_whale),
+        ),
+    ),
+    Wellness(
+        R.string.stickers_wellness,
+        listOf(
+            Sticker("Water", R.drawable.sticker_wellness_water, R.string.sticker_water),
+            Sticker("Sleep", R.drawable.sticker_wellness_sleep, R.string.sticker_sleep),
+            Sticker("Avocado", R.drawable.sticker_wellness_avocado, R.string.sticker_avocado),
+            Sticker("Sneakers", R.drawable.sticker_wellness_sneakers, R.string.sticker_sneakers),
+            Sticker("Apple", R.drawable.sticker_wellness_apple, R.string.sticker_apple),
+            Sticker("Lotus", R.drawable.sticker_wellness_lotus, R.string.sticker_lotus),
+            Sticker("Bath", R.drawable.sticker_wellness_bath, R.string.sticker_bath),
+            Sticker("Bike", R.drawable.sticker_wellness_bike, R.string.sticker_bike),
+            Sticker("Footprints", R.drawable.sticker_wellness_footprints, R.string.sticker_footprints),
+            Sticker("Salad", R.drawable.sticker_wellness_salad, R.string.sticker_salad),
+            Sticker("Dumbbell", R.drawable.sticker_wellness_dumbbell, R.string.sticker_dumbbell),
+            Sticker("Heartbeat", R.drawable.sticker_wellness_heartbeat, R.string.sticker_heartbeat),
+        ),
+    ),
+    Eastern(
+        R.string.stickers_eastern,
+        listOf(
+            Sticker("Lantern", R.drawable.sticker_oriental_lantern, R.string.sticker_lantern),
+            Sticker("Red Envelope", R.drawable.sticker_oriental_red_envelope, R.string.sticker_red_envelope),
+            Sticker("Koi", R.drawable.sticker_oriental_koi, R.string.sticker_koi),
+            Sticker("Plum Blossom", R.drawable.sticker_oriental_plum_blossom, R.string.sticker_plum_blossom),
+            Sticker("Lucky Cloud", R.drawable.sticker_oriental_lucky_cloud, R.string.sticker_lucky_cloud),
+            Sticker("Fan", R.drawable.sticker_oriental_fan, R.string.sticker_fan),
+            Sticker("Teacup", R.drawable.sticker_oriental_teacup, R.string.sticker_teacup),
+            Sticker("Bamboo", R.drawable.sticker_oriental_bamboo, R.string.sticker_bamboo),
+            Sticker("Chinese Knot", R.drawable.sticker_oriental_knot, R.string.sticker_knot),
+            Sticker("Paper Crane", R.drawable.sticker_oriental_paper_crane, R.string.sticker_paper_crane),
+            Sticker("Mooncake", R.drawable.sticker_oriental_mooncake, R.string.sticker_mooncake),
+            Sticker("Dumpling", R.drawable.sticker_oriental_dumpling, R.string.sticker_dumpling),
+        ),
+    ),
+    Seasons(
+        R.string.stickers_seasons,
+        listOf(
+            Sticker("Blossom", R.drawable.sticker_season_blossom, R.string.sticker_blossom),
+            Sticker("Kite", R.drawable.sticker_season_kite, R.string.sticker_kite),
+            Sticker("Watermelon", R.drawable.sticker_season_watermelon, R.string.sticker_watermelon),
+            Sticker("Ice Cream", R.drawable.sticker_season_ice_cream, R.string.sticker_ice_cream),
+            Sticker("Pumpkin", R.drawable.sticker_season_pumpkin, R.string.sticker_pumpkin),
+            Sticker("Acorn", R.drawable.sticker_season_acorn, R.string.sticker_acorn),
+            Sticker("Fallen Leaf", R.drawable.sticker_season_fallen_leaf, R.string.sticker_fallen_leaf),
+            Sticker("Umbrella", R.drawable.sticker_season_umbrella, R.string.sticker_umbrella),
+            Sticker("Snowman", R.drawable.sticker_season_snowman, R.string.sticker_snowman),
+            Sticker("Mitten", R.drawable.sticker_season_mitten, R.string.sticker_mitten),
+            Sticker("Gift", R.drawable.sticker_season_gift, R.string.sticker_gift),
+            Sticker("Party Hat", R.drawable.sticker_season_party_hat, R.string.sticker_party_hat),
+        ),
+    ),
+    Hobbies(
+        R.string.stickers_hobbies,
+        listOf(
+            Sticker("Palette", R.drawable.sticker_hobby_palette, R.string.sticker_palette),
+            Sticker("Guitar", R.drawable.sticker_hobby_guitar, R.string.sticker_guitar),
+            Sticker("Skateboard", R.drawable.sticker_hobby_skateboard, R.string.sticker_skateboard),
+            Sticker("Watering Can", R.drawable.sticker_hobby_watering_can, R.string.sticker_watering_can),
+            Sticker("Movie Night", R.drawable.sticker_hobby_movie, R.string.sticker_movie),
+            Sticker("Game Controller", R.drawable.sticker_hobby_controller, R.string.sticker_controller),
+            Sticker("Baking", R.drawable.sticker_hobby_baking, R.string.sticker_baking),
+            Sticker("Chess", R.drawable.sticker_hobby_chess, R.string.sticker_chess),
+            Sticker("Headphones", R.drawable.sticker_hobby_headphones, R.string.sticker_headphones),
+            Sticker("Pottery", R.drawable.sticker_hobby_pottery, R.string.sticker_pottery),
+            Sticker("Ticket Stub", R.drawable.sticker_hobby_ticket, R.string.sticker_ticket),
+            Sticker("Dice", R.drawable.sticker_hobby_dice, R.string.sticker_dice),
+        ),
+    ),
+    Words(
+        R.string.stickers_words,
+        listOf(
+            Sticker("Today", R.drawable.sticker_word_today, R.string.sticker_word_today),
+            Sticker("Thanks", R.drawable.sticker_word_thanks, R.string.sticker_word_thanks),
+            Sticker("Yay", R.drawable.sticker_word_yay, R.string.sticker_word_yay),
+            Sticker("Love", R.drawable.sticker_word_love, R.string.sticker_word_love),
+            Sticker("Wow", R.drawable.sticker_word_wow, R.string.sticker_word_wow),
+            Sticker("Oops", R.drawable.sticker_word_oops, R.string.sticker_word_oops),
+            Sticker("Me Time", R.drawable.sticker_word_me_time, R.string.sticker_word_me_time),
+            Sticker("Goals", R.drawable.sticker_word_goals, R.string.sticker_word_goals),
+            Sticker("Remember", R.drawable.sticker_word_remember, R.string.sticker_word_remember),
+            Sticker("Happy Birthday", R.drawable.sticker_word_happy_birthday, R.string.sticker_word_happy_birthday),
+            Sticker("Good Day", R.drawable.sticker_word_good_day, R.string.sticker_word_good_day),
+            Sticker("Rest", R.drawable.sticker_word_rest, R.string.sticker_word_rest),
+        ),
+    );
+
+    /** The sticker the Stickers panel shows this sheet by: its first, unless one says it better. */
+    val icon: Sticker
+        get() {
+            val art =
+                when (this) {
+                    Celestial -> R.drawable.sticker_celestial_planet
+                    Botanical -> R.drawable.sticker_botanical_tulip
+                    Washi -> R.drawable.sticker_washi_paper_clip
+                    Travel -> R.drawable.sticker_travel_plane
+                    Wellness -> R.drawable.sticker_wellness_lotus
+                    Seasons -> R.drawable.sticker_season_pumpkin
+                    else -> return stickers.first()
+                }
+            return stickers.first { it.art == art }
+        }
 }
 
 /**

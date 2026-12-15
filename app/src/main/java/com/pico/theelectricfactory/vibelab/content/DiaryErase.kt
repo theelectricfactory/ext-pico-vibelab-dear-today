@@ -85,7 +85,7 @@ private fun whirled(t: Float): Float {
  * The dust the erased diary vanishes into: a cloud of soft, ragged puffs billowing larger as they
  * go, and fine motes of dust through it, circling the book's vertical as it spins — carried round
  * more slowly than it, drawn in as it speeds up — thickest as it goes, then flung out wider,
- * slowing, rising and fading. Unlit quads, moved by hand like [PaperDust]'s.
+ * slowing, rising and fading. Unlit quads, moved by hand, as the shelf moves its books.
  */
 internal class DustWhirl {
     /** The parent of every mote; add it to the scene once. [play] puts it where the book is. */
@@ -317,3 +317,32 @@ private const val DUST_FLARE = 0.5f
 private const val DUST_SLOWING_SECONDS = 0.6f
 
 private const val FRAME_MS = 16L
+
+/** Warm motes in the light — linear colour, multiplied into a soft white dot. */
+internal val DUST_COLORS =
+    listOf(
+        Color4(1f, 0.93f, 0.78f, 1f),
+        Color4(1f, 0.86f, 0.62f, 1f),
+        Color4(0.98f, 0.97f, 0.92f, 1f),
+    )
+
+internal fun smooth(from: Float, to: Float, x: Float): Float {
+    val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
+    return t * t * (3 - 2 * t)
+}
+
+/** A round, soft-edged white dot: a mote, out of focus. */
+internal fun softDot(): Bitmap {
+    val size = 32
+    val pixels = IntArray(size * size) { i ->
+        val x = (i % size + 0.5f) / size * 2 - 1
+        val y = (i / size + 0.5f) / size * 2 - 1
+        val d = sqrt(x * x + y * y)
+        val a = (1f - smooth(0.15f, 1f, d)).let { it * it }
+        ((a * 255).toInt() shl 24) or 0xFFFFFF
+    }
+    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+        isPremultiplied = false
+        setPixels(pixels, 0, size, 0, 0, size, size)
+    }
+}

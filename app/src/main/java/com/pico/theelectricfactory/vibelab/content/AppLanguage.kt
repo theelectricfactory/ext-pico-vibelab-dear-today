@@ -3,10 +3,18 @@ package com.pico.theelectricfactory.vibelab.content
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.graphics.BitmapFactory
 import android.os.LocaleList
+import android.util.LruCache
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -59,7 +67,25 @@ internal class AppStrings(context: Context, val language: AppLanguage) {
 
     /** A weekday's short name, as the calendar heads its columns: "Mon", "周一". */
     fun shortWeekday(day: java.time.DayOfWeek): String = day.getDisplayName(TextStyle.SHORT, locale)
+
+    private val images = LruCache<Long, ImageBitmap>(IMAGE_CACHE_SIZE)
+
+    /**
+     * Raster drawable [id] as this language has it — a Words sticker is drawn in each language
+     * (`drawable-nodpi`, `drawable-zh-nodpi`) — decoded at 1/[sample] of its size, and kept, so a
+     * sheet shown again or a sticker on every page is decoded once.
+     */
+    fun image(@DrawableRes id: Int, sample: Int = 1): ImageBitmap {
+        val key = (id.toLong() shl 8) or sample.toLong()
+        return images.get(key)
+            ?: BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inSampleSize = sample })
+                .asImageBitmap()
+                .also { images.put(key, it) }
+    }
 }
+
+/** How many decoded images each language keeps: a sheet's tiles, and the stickers on the pages. */
+private const val IMAGE_CACHE_SIZE = 64
 
 /**
  * The app's words, in the language picked. Provided by `HomeVolume` round the `SpatialView` — and
@@ -71,6 +97,13 @@ internal val LocalAppStrings =
 
 /** String [id] in the language picked. */
 @Composable internal fun uiString(@StringRes id: Int): String = LocalAppStrings.current[id]
+
+/** Raster drawable [id] in the language picked, at 1/[sample] of its size — see [AppStrings.image]. */
+@Composable
+internal fun uiImage(@DrawableRes id: Int, sample: Int = 1): Painter {
+    val strings = LocalAppStrings.current
+    return remember(strings, id, sample) { BitmapPainter(strings.image(id, sample)) }
+}
 
 /** String [id] in the language picked, its placeholders filled with [args]. */
 @Composable

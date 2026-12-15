@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Line icon: turn, an arc round a page item's bottom-right corner, an arrow at each end. Drawn
+  white; tint at the call site. Drawn to fill the whole handle (44 dp, PAGE_HANDLE_SIZE), the arc
+  centred in it, with the item's corner at (9.5, 9.5): the handle's centre sits PAGE_TURN_OUTSET
+  (12.5 dp) out from the corner along each side. Change one and the other must follow.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <path
+        android:pathData="M29.5 9.5A20 20 0 0 1 9.5 29.5"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M25.3 13.7L29.5 9.5L33.7 13.7"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M13.7 25.3L9.5 29.5L13.7 33.7"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="3.3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
