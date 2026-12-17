@@ -29,6 +29,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "deartoday"
+rootProject.name = "pico-vibelab-deartoday"
 include(":app")
-include(":editor-asset")

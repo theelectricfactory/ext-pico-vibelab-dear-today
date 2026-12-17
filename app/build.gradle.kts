@@ -9,12 +9,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // The key the OS and the store tell apps apart by: never shared, and fixed once published.
-        applicationId = "com.pico.theelectricfactory.vibelab.deartoday"
+        // The key the OS and the store tell apps apart by: never change it once published.
+        applicationId = "com.theelectricfactory.vibelab.deartoday"
         minSdk = 35
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 1
+        versionName = "1.0"
 
         ndk { abiFilters.add("arm64-v8a") }
     }
@@ -77,7 +77,6 @@ dependencies {
     implementation(libs.foundation)
     implementation(libs.design)
     implementation(libs.androidx.activity.compose)
-    implementation(project(":editor-asset"))
 }
 
 // Load-bearing: SpatialUI ships its own fork of compose.ui / compose.foundation under

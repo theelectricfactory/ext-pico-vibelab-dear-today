@@ -86,7 +86,7 @@ import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
  */
 @Composable
 fun HomeVolume() {
-    // The Spatial Editor scene (`:editor-asset`, MyScene), whose diary is the book.
+    // The Spatial Editor scene (`editor-asset`, MyScene), whose diary is the book.
     var scene by remember { mutableStateOf<Entity?>(null) }
 
     // The tool, the Write settings and what is on the pages — shared with the page panels.
